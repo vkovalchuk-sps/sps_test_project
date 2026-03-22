@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Designs + Document rules</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #1a1a1a; }
+    body { margin: 2rem; max-width: 1100px; }
+    h1 { font-size: 1.35rem; }
+    a { color: #0b57d0; }
+    .meta { color: #555; font-size: 0.9rem; margin-bottom: 1rem; }
+    .error { background: #ffe8e8; border: 1px solid #e88; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; }
+    .warn { color: #a60; font-size: 0.88rem; margin-bottom: 0.75rem; }
+    .label { font-family: ui-monospace, monospace; word-break: break-all; }
+    details.pkg-block { border: 1px solid #ddd; border-radius: 8px; margin-bottom: 0.65rem; background: #fafafa; }
+    details.pkg-block > summary {
+      cursor: pointer; list-style: none; padding: 0.55rem 0.75rem; font-weight: 600;
+    }
+    details.pkg-block > summary::-webkit-details-marker { display: none; }
+    details.pkg-block > summary::before {
+      content: '+ '; color: #0b57d0; font-weight: bold; margin-right: 0.2rem;
+    }
+    details.pkg-block[open] > summary::before { content: '− '; }
+    .tree-wrap {
+      border-top: 1px solid #e0e0e0; padding: 0.65rem 0.5rem;
+      font-size: 0.88rem; background: #fff;
+    }
+    .node { margin-left: 0; }
+    .node-head {
+      display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.35rem;
+      min-height: 1.5rem;
+    }
+    .node-rule-count {
+      font-size: 0.76rem; color: #888; font-weight: 500; user-select: none;
+    }
+    .node-rule-count--nonzero { color: #555; font-weight: 600; }
+    .node--ancestor-rules > .node-head .node-name--ancestor { font-weight: 700; color: #1a1a1a; }
+    .node-name--with-rules { font-weight: 700; color: #b00020; }
+    .toggle {
+      flex: 0 0 1.5rem; width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid #bbb;
+      border-radius: 4px; background: #f8f8f8; cursor: pointer; font-size: 1rem; line-height: 1;
+    }
+    .toggle:disabled { visibility: hidden; border-color: transparent; background: transparent; cursor: default; }
+    .node-name { font-family: ui-monospace, monospace; word-break: break-all; }
+    .level-hint { color: #888; font-size: 0.78rem; }
+    .node-kids { margin-left: 1.1rem; border-left: 1px solid #e8e8e8; padding-left: 0.35rem; }
+    .node-dre-panel {
+      margin: 0.35rem 0 0.5rem 1.1rem; padding: 0.45rem 0.5rem 0.55rem;
+      border-left: 2px solid #0b57d0; background: #f6f9ff; border-radius: 0 6px 6px 0;
+    }
+    .node-dre-panel[hidden] { display: none !important; }
+    .node-dre-panel-title {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+      color: #0b57d0; margin-bottom: 0.35rem;
+    }
+    .btn-dre {
+      flex-shrink: 0; font-size: 0.68rem; font-weight: 600; padding: 0.12rem 0.4rem;
+      border: 1px solid #888; background: #f5f5f5; color: #444; border-radius: 4px; cursor: pointer;
+      margin-left: 0.25rem;
+    }
+    .btn-dre:hover, .btn-dre[aria-expanded="true"] { background: #e0e8f5; border-color: #0b57d0; color: #0b57d0; }
+    details.doc-rule {
+      border: 1px solid #e8e8e8; border-radius: 6px; margin-bottom: 0.4rem; background: #fcfcfc;
+    }
+    details.doc-rule > summary {
+      cursor: pointer; padding: 0.4rem 0.5rem; list-style: none; font-weight: 600;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem;
+    }
+    details.doc-rule > summary::-webkit-details-marker { display: none; }
+    details.doc-rule > summary::before {
+      content: '+ '; color: #0b57d0; font-weight: bold;
+    }
+    details.doc-rule[open] > summary::before { content: '− '; }
+    .rule-badge {
+      font-size: 0.62rem; font-weight: 500; color: #666; background: #e8e8e8;
+      border: 1px solid #c8c8c8; border-radius: 3px; padding: 0.06rem 0.28rem;
+      pointer-events: none; user-select: none; font-family: ui-monospace, monospace;
+      flex-shrink: 0;
+    }
+    .rule-body { padding: 0.45rem 0.65rem 0.65rem; border-top: 1px solid #eee; }
+    .kv { margin: 0; display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.2rem 0.5rem; font-size: 0.82rem; }
+    .kv dt { color: #555; margin: 0; font-weight: 400; }
+    .kv dd { margin: 0; font-family: ui-monospace, monospace; word-break: break-word; }
+    .rule-sub { margin-top: 0.45rem; font-size: 0.8rem; color: #444; }
+    .rule-sub strong { display: block; margin-bottom: 0.2rem; color: #222; }
+    details.orphan-block { margin-top: 1.25rem; border: 1px solid #ccc; border-radius: 8px; padding: 0 0.75rem 0.75rem; }
+    details.orphan-block > summary {
+      cursor: pointer; list-style: none; padding: 0.65rem 0; font-weight: 600;
+    }
+    details.orphan-block > summary::-webkit-details-marker { display: none; }
+    details.orphan-block > summary::before {
+      content: '+ '; color: #0b57d0; font-weight: bold;
+    }
+    details.orphan-block[open] > summary::before { content: '− '; }
+    .orphan-rules-inner { margin-top: 0.35rem; }
+    .pkg-err { color: #a00; padding: 0.5rem 0.75rem; font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <h1>Designs structure (with linked Document rules)</h1>
+  <p class="meta">
+    <a href="{% url 'packages-html' %}">← packages</a>
+    · org <span class="label">{{ org_id }}</span>
+    · Document rules company id <span class="label">{{ dre_company_id }}</span>
+  </p>
+
+  {% if page_error %}
+    <div class="error"><strong>Помилка:</strong> {{ page_error }}</div>
+  {% else %}
+    {% if partnerships_load_error %}
+      <p class="warn"><strong>Partnerships:</strong> {{ partnerships_load_error }} (правила могли не завантажитися повністю)</p>
+    {% endif %}
+
+    {{ trees_page_json|json_script:"design-trees-with-rules-data" }}
+    <div id="packages-mount"></div>
+
+    {% if orphan_rules %}
+      <details class="orphan-block">
+        <summary>Document rules that could not be processed ({{ orphan_rules|length }})</summary>
+        <div class="orphan-rules-inner">
+          {% for r in orphan_rules %}
+            <details class="doc-rule">
+              <summary>
+                <span class="rule-badge">unlinked</span>
+                {{ r.name|default:"Rule" }} <span class="label">({{ r.id|default:"—" }})</span>
+              </summary>
+              <div class="rule-body">
+                <dl class="kv">
+                  <dt>id</dt><dd>{{ r.id|default:"—" }}</dd>
+                  <dt>name</dt><dd>{{ r.name|default:"—" }}</dd>
+                  <dt>type</dt><dd>{{ r.type|default:"—" }}</dd>
+                  <dt>action</dt><dd>{{ r.action|default:"—" }}</dd>
+                  <dt>parent</dt><dd>{{ r.parent|default:"—" }}</dd>
+                  <dt>order</dt><dd>{{ r.order|default:"—" }}</dd>
+                  <dt>criteria</dt><dd>{{ r.criteria|default:"—" }}</dd>
+                  <dt>fieldToModify</dt><dd>{{ r.fieldToModify|default:"—" }}</dd>
+                  <dt>newValue</dt><dd>{{ r.newValue|default:"—" }}</dd>
+                  <dt>fieldToMatch</dt><dd>{{ r.fieldToMatch|default:"—" }}</dd>
+                  <dt>setMatchRequired</dt><dd>{{ r.setMatchRequired|default:"—" }}</dd>
+                  <dt>setValues</dt><dd>{{ r.setValues|default:"—" }}</dd>
+                  <dt>modifiedBy</dt><dd>{{ r.modifiedBy|default:"—" }}</dd>
+                  <dt>modifiedDateTime</dt><dd>{{ r.modifiedDateTime|default:"—" }}</dd>
+                </dl>
+                <div class="rule-sub"><strong>sender (rule)</strong>
+                  <dl class="kv">
+                    <dt>id</dt><dd>{% if r.sender %}{{ r.sender.id|default:"—" }}{% else %}—{% endif %}</dd>
+                    <dt>name</dt><dd>{% if r.sender %}{{ r.sender.name|default:"—" }}{% else %}—{% endif %}</dd>
+                  </dl>
+                </div>
+                <div class="rule-sub"><strong>receiver (rule)</strong>
+                  <dl class="kv">
+                    <dt>id</dt><dd>{% if r.receiver %}{{ r.receiver.id|default:"—" }}{% else %}—{% endif %}</dd>
+                    <dt>name</dt><dd>{% if r.receiver %}{{ r.receiver.name|default:"—" }}{% else %}—{% endif %}</dd>
+                  </dl>
+                </div>
+                <div class="rule-sub"><strong>documentType (rule)</strong>
+                  <dl class="kv">
+                    <dt>id</dt><dd>{% if r.documentType %}{{ r.documentType.id|default:"—" }}{% else %}—{% endif %}</dd>
+                    <dt>name</dt><dd>{% if r.documentType %}{{ r.documentType.name|default:"—" }}{% else %}—{% endif %}</dd>
+                    <dt>format</dt><dd>{% if r.documentType %}{{ r.documentType.format|default:"—" }}{% else %}—{% endif %}</dd>
+                    <dt>version</dt><dd>{% if r.documentType %}{{ r.documentType.version|default:"—" }}{% else %}—{% endif %}</dd>
+                    <dt>ediType</dt><dd>{% if r.documentType %}{{ r.documentType.ediType|default:"—" }}{% else %}—{% endif %}</dd>
+                  </dl>
+                </div>
+              </div>
+            </details>
+          {% endfor %}
+        </div>
+      </details>
+    {% endif %}
+  {% endif %}
+
+  {% if not page_error %}
+  <script>
+(function () {
+  const mount = document.getElementById('packages-mount');
+  const raw = document.getElementById('design-trees-with-rules-data');
+  if (!mount || !raw) return;
+  let blocks;
+  try { blocks = JSON.parse(raw.textContent); } catch (e) {
+    mount.textContent = 'Некоректний JSON.';
+    return;
+  }
+
+  function esc(s) {
+    if (s === null || s === undefined) return '—';
+    if (s === '') return '—';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fmtVal(v) {
+    if (v === null || v === undefined || v === '') return '—';
+    if (typeof v === 'object') return esc(JSON.stringify(v));
+    return esc(String(v));
+  }
+
+  function dlFromPairs(pairs) {
+    let h = '<dl class="kv">';
+    pairs.forEach(function (pr) {
+      h += '<dt>' + esc(pr[0]) + '</dt><dd>' + fmtVal(pr[1]) + '</dd>';
+    });
+    h += '</dl>';
+    return h;
+  }
+
+  function partyBlock(title, party) {
+    if (!party) party = {};
+    return '<div class="rule-sub"><strong>' + esc(title) + '</strong>' +
+      dlFromPairs([['id', party.id], ['name', party.name]]) + '</div>';
+  }
+
+  function docBlock(title, doc) {
+    if (!doc) doc = {};
+    return '<div class="rule-sub"><strong>' + esc(title) + '</strong>' +
+      dlFromPairs([
+        ['id', doc.id],
+        ['name', doc.name],
+        ['format', doc.format],
+        ['version', doc.version],
+        ['ediType', doc.ediType]
+      ]) + '</div>';
+  }
+
+  function renderOneRuleBody(r) {
+    if (!r || typeof r !== 'object') r = {};
+    return dlFromPairs([
+      ['id', r.id],
+      ['name', r.name],
+      ['type', r.type],
+      ['action', r.action],
+      ['parent', r.parent],
+      ['order', r.order],
+      ['criteria', r.criteria],
+      ['fieldToModify', r.fieldToModify],
+      ['newValue', r.newValue],
+      ['fieldToMatch', r.fieldToMatch],
+      ['setMatchRequired', r.setMatchRequired],
+      ['setValues', r.setValues],
+      ['modifiedBy', r.modifiedBy],
+      ['modifiedDateTime', r.modifiedDateTime]
+    ]) +
+      partyBlock('sender (rule)', r.sender) +
+      partyBlock('receiver (rule)', r.receiver) +
+      docBlock('documentType (rule)', r.documentType);
+  }
+
+  function buildRuleAccordion(br) {
+    const det = document.createElement('details');
+    det.className = 'doc-rule';
+    const sum = document.createElement('summary');
+    const badge = document.createElement('span');
+    badge.className = 'rule-badge';
+    badge.textContent = br.path_field || '';
+    const title = document.createElement('span');
+    title.textContent = (br.rule && br.rule.name) ? String(br.rule.name) : 'Rule';
+    const idsp = document.createElement('span');
+    idsp.className = 'label';
+    idsp.textContent = ' (' + (br.rule_id != null ? String(br.rule_id) : '—') + ')';
+    sum.appendChild(badge);
+    sum.appendChild(title);
+    sum.appendChild(idsp);
+    const body = document.createElement('div');
+    body.className = 'rule-body';
+    body.innerHTML = renderOneRuleBody(br.rule);
+    det.appendChild(sum);
+    det.appendChild(body);
+    return det;
+  }
+
+  /** Унікальні rule_id в піддереві; записує node._uniqueDrCount для кожної ноди. */
+  function annotateUniqueDrCounts(node) {
+    const ids = new Set();
+    (node.dre_rules || []).forEach(function (br) {
+      const id = br.rule_id != null ? String(br.rule_id) : '';
+      if (id) ids.add(id);
+    });
+    (node.children || []).forEach(function (ch) {
+      annotateUniqueDrCounts(ch).forEach(function (id) { ids.add(id); });
+    });
+    node._uniqueDrCount = ids.size;
+    return ids;
+  }
+
+  function build(node) {
+    const hasRules = !!(node.dre_rules && node.dre_rules.length);
+    const hasKids = !!(node.children && node.children.length);
+
+    const wrap = document.createElement('div');
+    const head = document.createElement('div');
+    head.className = 'node-head';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toggle';
+    const kidsEl = document.createElement('div');
+    kidsEl.className = 'node-kids';
+
+    if (hasKids) {
+      for (const c of node.children) {
+        kidsEl.appendChild(build(c).el);
+      }
+    }
+
+    const subtreeRuleCount = typeof node._uniqueDrCount === 'number' ? node._uniqueDrCount : 0;
+    const subtreeHasRules = subtreeRuleCount > 0;
+
+    if (hasKids) {
+      btn.textContent = '+';
+      btn.setAttribute('aria-expanded', 'false');
+      kidsEl.hidden = true;
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const open = kidsEl.hidden;
+        kidsEl.hidden = !open;
+        btn.textContent = open ? '−' : '+';
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    } else {
+      btn.disabled = true;
+    }
+
+    const lab = document.createElement('span');
+    lab.className = 'node-name';
+    lab.textContent = node.name || '?';
+    if (hasRules) {
+      lab.classList.add('node-name--with-rules');
+    } else if (subtreeHasRules) {
+      lab.classList.add('node-name--ancestor');
+    }
+
+    const cnt = document.createElement('span');
+    cnt.className = 'node-rule-count';
+    cnt.textContent = ' · ' + subtreeRuleCount + ' DR';
+    cnt.title = 'Унікальні Document rules (за id) у цій ноді та вкладених';
+    if (subtreeRuleCount > 0) cnt.classList.add('node-rule-count--nonzero');
+
+    const lv = document.createElement('span');
+    lv.className = 'level-hint';
+    lv.textContent = ' L' + (node.level != null ? node.level : '');
+
+    head.appendChild(btn);
+    head.appendChild(lab);
+    head.appendChild(cnt);
+    head.appendChild(lv);
+
+    let drePanel = null;
+    if (hasRules) {
+      drePanel = document.createElement('div');
+      drePanel.className = 'node-dre-panel';
+      drePanel.hidden = true;
+      drePanel.setAttribute('aria-label', 'Document rules');
+      const dreTitle = document.createElement('div');
+      dreTitle.className = 'node-dre-panel-title';
+      dreTitle.textContent = 'Document rules';
+      drePanel.appendChild(dreTitle);
+      for (let ri = 0; ri < node.dre_rules.length; ri++) {
+        drePanel.appendChild(buildRuleAccordion(node.dre_rules[ri]));
+      }
+      const dreBtn = document.createElement('button');
+      dreBtn.type = 'button';
+      dreBtn.className = 'btn-dre';
+      dreBtn.textContent = 'DRE';
+      dreBtn.setAttribute('aria-expanded', 'false');
+      dreBtn.setAttribute('aria-label', 'Показати або сховати Document rules');
+      dreBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const open = drePanel.hidden;
+        drePanel.hidden = !open;
+        dreBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      head.appendChild(dreBtn);
+    }
+
+    wrap.className = 'node';
+    if (hasRules) {
+      wrap.classList.add('node--with-rules');
+    } else if (subtreeHasRules) {
+      wrap.classList.add('node--ancestor-rules');
+    }
+    wrap.appendChild(head);
+    if (drePanel) wrap.appendChild(drePanel);
+    if (hasKids) wrap.appendChild(kidsEl);
+
+    return { el: wrap, subtreeRuleCount: subtreeRuleCount, subtreeHasRules: subtreeHasRules };
+  }
+
+  for (const block of blocks) {
+    const det = document.createElement('details');
+    det.className = 'pkg-block';
+    const sum = document.createElement('summary');
+    const drN = typeof block.linked_rule_count === 'number' ? block.linked_rule_count : 0;
+    sum.textContent = (block.artifact_name || '(package)') + ' · ' + drN + ' DR';
+    det.appendChild(sum);
+    if (block.error) {
+      const pe = document.createElement('p');
+      pe.className = 'pkg-err';
+      pe.textContent = block.error;
+      det.appendChild(pe);
+    } else if (block.root) {
+      annotateUniqueDrCounts(block.root);
+      const tw = document.createElement('div');
+      tw.className = 'tree-wrap';
+      tw.setAttribute('aria-label', 'Дерево ' + (block.artifact_name || ''));
+      tw.appendChild(build(block.root).el);
+      det.appendChild(tw);
+    } else {
+      const pe = document.createElement('p');
+      pe.className = 'pkg-err';
+      pe.textContent = 'Немає даних дерева.';
+      det.appendChild(pe);
+    }
+    mount.appendChild(det);
+  }
+})();
+  </script>
+  {% endif %}
+</body>
+</html>

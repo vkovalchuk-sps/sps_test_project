@@ -16,6 +16,11 @@ urlpatterns = [
         name="design-tree-html",
     ),
     path(
+        "design/trees/rules/",
+        views.DesignTreesWithRulesHtmlView.as_view(),
+        name="design-trees-rules-html",
+    ),
+    path(
         "partnerships/",
         views.PartnershipsHtmlView.as_view(),
         name="partnerships-html",

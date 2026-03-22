@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import quote
 
 import requests
 from django.conf import settings
@@ -12,6 +12,59 @@ API_BASE = (
     "https://integration.api.sps-internal.com/trading-partner/transformation-designer/v2"
 )
 DRE_API_BASE = "https://integration.api.sps-internal.com/dre/v2"
+
+
+def fetch_identity_org_raw(
+    org_id: str,
+    *,
+    access_token: str,
+) -> Dict[str, Any]:
+    """GET {SPS_IDENTITY_BASE}/identity/orgs/{org_id}/ — профіль організації (JSON)."""
+    from oauth import get_access_token
+
+    oid = (org_id or "").strip()
+    if not oid:
+        raise ValueError("org_id для Identity API порожній")
+
+    token = access_token or get_access_token()
+    enc = quote(oid, safe="")
+    url = f"{settings.SPS_IDENTITY_BASE}/identity/orgs/{enc}/"
+    r = requests.get(
+        url,
+        headers={
+            "Accept": "application/json, text/plain, */*",
+            "Authorization": f"Bearer {token}",
+        },
+        timeout=120,
+    )
+    if not r.ok:
+        raise RuntimeError(f"Identity org API {r.status_code}: {r.text[:2000]}")
+    data = r.json()
+    if not isinstance(data, dict):
+        raise RuntimeError("Identity org API: очікувався JSON-об'єкт")
+    return data
+
+
+def parse_org_name_from_identity_payload(payload: Dict[str, Any]) -> Optional[str]:
+    """Назва організації — поле organization_name у відповіді Identity API."""
+    v = payload.get("organization_name")
+    if v is None:
+        return None
+    s = str(v).strip()
+    return s or None
+
+
+def fetch_org_name_from_identity(
+    org_id: str,
+    *,
+    access_token: str,
+) -> Optional[str]:
+    """Ім'я організації з Identity; при помилці — None (packages/DRE логіка не ламається)."""
+    try:
+        raw = fetch_identity_org_raw(org_id, access_token=access_token)
+        return parse_org_name_from_identity_payload(raw)
+    except Exception:
+        return None
 
 
 def fetch_packages_raw(
@@ -201,6 +254,47 @@ def fetch_partnership_detail_normalized(
     return normalize_partnership_detail(raw)
 
 
+def load_all_document_rules_for_dre_company(
+    dre_company_id: Optional[str],
+    *,
+    access_token: str,
+) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """
+    Усі нормалізовані Document rules з усіх partnerships DRE-компанії (дедуп по rule id).
+    Повертає (rules, partnerships_error або None).
+    """
+    cid = (dre_company_id or "").strip()
+    if not cid:
+        return [], "dre_company_id порожній"
+
+    bundle = load_partnerships_for_dre_company(cid, access_token=access_token)
+    err_msg: Optional[str] = bundle.get("partnerships_error")
+    partnerships = bundle.get("partnerships") or []
+    merged: List[Dict[str, Any]] = []
+    seen_ids: Set[str] = set()
+    for p in partnerships:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("id") or "").strip()
+        if not pid:
+            continue
+        try:
+            detail = fetch_partnership_detail_normalized(pid, access_token=access_token)
+        except Exception:
+            continue
+        for r in detail.get("rules") or []:
+            if not isinstance(r, dict):
+                continue
+            rid = str(r.get("id") or "").strip()
+            if not rid or rid in seen_ids:
+                continue
+            seen_ids.add(rid)
+            rc = dict(r)
+            rc["_partnership_id"] = detail.get("id")
+            merged.append(rc)
+    return merged, err_msg if err_msg else None
+
+
 def fetch_dre_partnerships_raw(
     dre_company_id: str,
     *,
@@ -352,64 +446,56 @@ def resolve_dre_company_id_for_org_name(
         return out
 
 
-def _org_name_from_schema_block(block: Any) -> Optional[str]:
-    if not isinstance(block, dict):
-        return None
-    v = block.get("orgName")
-    if v is None:
-        return None
-    s = str(v).strip()
-    return s or None
-
-
-def resolve_org_name_for_unit(unit: Dict[str, Any]) -> Optional[str]:
+def extract_prod_viewed_schema_from_sps_view(unit: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
-    orgName для конкретного пакета (один result): обходить усі типові місця в manifest.
-    Порядок: meta.hiddenSchema → meta.viewedSchema → для кожного entry у files[]
-    hiddenSchema → viewedSchema.
+    manifest.files[]: перший файл з fileType == sps-view → viewedSchema
+    (document, format, version, orgId, orgName для відображення як prod).
     """
-    manifest = unit.get("manifest") or {}
-    meta = manifest.get("meta") or {}
-    if isinstance(meta, dict):
-        for key in ("hiddenSchema", "viewedSchema"):
-            name = _org_name_from_schema_block(meta.get(key))
-            if name:
-                return name
-
+    manifest = unit.get("manifest") if isinstance(unit.get("manifest"), dict) else {}
     for f in manifest.get("files") or []:
         if not isinstance(f, dict):
             continue
-        for key in ("hiddenSchema", "viewedSchema"):
-            name = _org_name_from_schema_block(f.get(key))
-            if name:
-                return name
+        ft = f.get("fileType")
+        if str(ft or "").strip().lower() != "sps-view":
+            continue
+        vs = f.get("viewedSchema")
+        if not isinstance(vs, dict):
+            return None
+        return {
+            "document": vs.get("document"),
+            "format": vs.get("format"),
+            "version": vs.get("version"),
+            "org_id": vs.get("orgId"),
+            "org_name": vs.get("orgName"),
+        }
     return None
 
 
-def summarize_company_from_payload(org_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+def summarize_designs_from_payload(org_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Одна «компанія» (один org_id з API): org_id, orgName, designs (список artifactName).
-    orgName — найчастіше значення серед пакетів; якщо немає — None.
+    Список designs з відповіді Transformation Designer packages.
+    Кожен елемент: artifact_name, prod_viewed_schema (з sps-view viewedSchema або None).
+    orgName сюди не входить — береться з Identity API окремо.
     """
-    designs: List[str] = []
-    name_votes: List[str] = []
+    designs: List[Dict[str, Any]] = []
     for unit in payload.get("results") or []:
         if not isinstance(unit, dict):
             continue
         an = unit.get("artifactName")
-        if an is not None:
-            s = str(an).strip()
-            if s:
-                designs.append(s)
-        n = resolve_org_name_for_unit(unit)
-        if n:
-            name_votes.append(n)
-    org_name: Optional[str] = None
-    if name_votes:
-        org_name = Counter(name_votes).most_common(1)[0][0]
+        if an is None:
+            continue
+        s = str(an).strip()
+        if not s:
+            continue
+        designs.append(
+            {
+                "artifact_name": s,
+                "prod_viewed_schema": extract_prod_viewed_schema_from_sps_view(unit),
+            }
+        )
     return {
         "org_id": org_id,
-        "orgName": org_name,
+        "orgName": None,
         "designs": designs,
     }
 
@@ -496,11 +582,13 @@ def fetch_single_org_block(
             "paging": None,
             "error": "org_id порожній",
         }
+    org_name = fetch_org_name_from_identity(oid, access_token=access_token)
     try:
         raw = fetch_packages_raw(org_id=oid, access_token=access_token)
-        block = summarize_company_from_payload(oid, raw)
+        block = summarize_designs_from_payload(oid, raw)
+        block["orgName"] = org_name
         dre = resolve_dre_company_id_for_org_name(
-            block.get("orgName"), access_token=access_token
+            org_name, access_token=access_token
         )
         block["dre_company_id"] = dre["dre_company_id"]
         block["dre_lookup_error"] = dre["dre_lookup_error"]
@@ -526,7 +614,7 @@ def fetch_single_org_block(
     except Exception as exc:
         return {
             "org_id": oid,
-            "orgName": None,
+            "orgName": org_name,
             "designs": [],
             "dre_company_id": None,
             "dre_lookup_error": None,
@@ -583,8 +671,6 @@ def fetch_package_contents_raw(
     GET …/orgs/{orgId}/packages/{packageName}/contents/?bundle=reportView
     package_name — artifactName дизайну (URL-кодується як один сегмент шляху).
     """
-    from urllib.parse import quote
-
     from oauth import get_access_token
 
     oid = (org_id or "").strip()
@@ -613,10 +699,15 @@ def fetch_package_contents_raw(
 
 
 def fetch_summarized(org_id: Optional[str] = None) -> Dict[str, Any]:
-    """Один org: структура компанії + paging (сирі метадані)."""
+    """Один org: designs з packages + orgName з Identity + paging."""
+    from oauth import get_access_token
+
     oid = (org_id or settings.SPS_ORG_ID or "").strip()
-    raw = fetch_packages_raw(org_id=oid)
-    out = summarize_company_from_payload(oid, raw)
+    token = get_access_token()
+    org_name = fetch_org_name_from_identity(oid, access_token=token)
+    raw = fetch_packages_raw(org_id=oid, access_token=token)
+    out = summarize_designs_from_payload(oid, raw)
+    out["orgName"] = org_name
     out["paging"] = raw.get("paging")
     out["raw_results_count"] = len(raw.get("results") or [])
     return out

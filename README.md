@@ -120,7 +120,7 @@ $env:SPS_ORG_ID="140981461816707381848392334813702103460"; .\.venv\Scripts\pytho
 
 ## Django: веб + REST API
 
-Потрібні ті самі змінні OAuth у `.env` і **`SPS_ORG_ID`** (організація для шляху `/orgs/{id}/packages/`).
+Потрібні ті самі змінні OAuth у `.env` і **`SPS_ORG_ID`** (організація для шляху `/orgs/{id}/packages/`). Назву організації (**`orgName`**) на головній і для підбору DRE бере **`GET {SPS_IDENTITY_BASE}/identity/orgs/{org_id}/`** (Bearer той самий, що для Designer); база за замовчуванням **`https://test.id.spsc.io`**, перевизначення — **`SPS_IDENTITY_BASE`** у `.env`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -130,14 +130,15 @@ $env:SPS_ORG_ID="140981461816707381848392334813702103460"; .\.venv\Scripts\pytho
 
 | URL | Опис |
 |-----|------|
-| http://127.0.0.1:8000/ | HTML: **DRE company id** + **Show Partnerships/Document rules**; кожен design — кнопка **Show design structure**; кілька org розділені **лінією на всю ширину екрана** |
+| http://127.0.0.1:8000/ | HTML: **Document rules company id** + partnerships; **designs** згорнуто (`+`); кожен design — `+` з полями з sps-view **viewedSchema** (prod) + **Show design structure** |
 | http://127.0.0.1:8000/partnerships/?dre_company_id=… | HTML: список partnerships; **ⓘ** — lazy `GET /dre/v2/partnerships/{id}` + Document rules (`+` на кожному rule) |
 | http://127.0.0.1:8000/api/dre/partnership/{partnership_id}/ | JSON: partnership (**sender**, **receiver**, **documentType**) + **rules** (поля Document Rule зі скріншоту + nested sender/receiver/documentType) |
-| http://127.0.0.1:8000/api/packages/ | JSON **масив**: … + **`partnerships`** (повний масив) + **`partnerships_error`**. Параметри як раніше |
+| http://127.0.0.1:8000/api/packages/ | JSON **масив**: **`designs`** — елементи `{ artifact_name, prod_viewed_schema }` (з sps-view); також **`partnerships`** тощо |
 | http://127.0.0.1:8000/design/tree/?org_id=…&package=… | HTML: дерево **sps-view** (розгортання `+`) з `…/packages/{name}/contents/?bundle=reportView` |
+| http://127.0.0.1:8000/design/trees/rules/?org_id=…&dre_company_id=… | HTML: **усі** designs орг. з ярликами **criteria / fieldToModify / fieldToMatch** на нодах; внизу — правила без відповідної ноди |
 | http://127.0.0.1:8000/api/design/tree/?org_id=…&package=… | JSON: `Design` — `root` з полями `name`, `level`, `parent_name`, `children`, `dre_rules` (поки порожній список) |
 
-Проєкт: `config/`, додаток: **`packages/`** (`services.py` — виклик SPS + зведення `results`; `design_tree.py` — парсинг sps-view).
+Проєкт: `config/`, додаток: **`packages/`** (`services.py` — Identity org, SPS packages + зведення `results`; `design_tree.py` — парсинг sps-view).
 
 ## Файли
 

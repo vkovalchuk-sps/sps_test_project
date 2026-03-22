@@ -15,18 +15,54 @@
     button { padding: 0.45rem 1rem; cursor: pointer; margin-top: 0.5rem; }
     .error { background: #ffe8e8; border: 1px solid #e88; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; }
     .org-block { margin-bottom: 0; padding-bottom: 1.5rem; }
-    .org-block h2 { font-size: 1.05rem; margin: 0 0 0.35rem; }
+    .org-fields { margin-bottom: 0.65rem; }
+    .org-field {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 0.45rem;
+    }
+    .org-field > .org-field-label {
+      flex: 0 0 17.5rem;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #111;
+      margin: 0;
+    }
+    .org-field > label.org-field-label {
+      display: block;
+    }
+    .org-field-value {
+      font-family: ui-monospace, monospace;
+      font-size: 0.88rem;
+      font-weight: 400;
+      color: #1a1a1a;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .org-field-value--oneline {
+      white-space: nowrap;
+      overflow-x: auto;
+      max-width: 100%;
+    }
     .org-meta { color: #444; margin-bottom: 0.75rem; }
     .org-meta strong { color: #111; }
     .mono { font-family: ui-monospace, monospace; }
-    .dre-label { font-weight: 600; color: #333; margin: 0; }
     .dre-open-form { margin: 0 0 0.75rem; }
-    .dre-inline-row {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
+    .dre-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
+      flex: 1 1 auto;
+      min-width: 0;
     }
     .dre-id-input {
       min-width: 12rem; flex: 1 1 10rem; max-width: 22rem;
-      padding: 0.35rem 0.5rem; font-family: ui-monospace, monospace; font-size: 0.85rem;
+      padding: 0.35rem 0.5rem; font-family: ui-monospace, monospace; font-size: 0.88rem;
+      font-weight: 400;
+      color: #1a1a1a;
       box-sizing: border-box;
     }
     .btn-action {
@@ -35,12 +71,45 @@
     }
     .btn-action:hover { filter: brightness(1.05); }
     .design-open-form { display: inline; margin: 0; padding: 0; vertical-align: baseline; }
-    .design-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.35rem 0; }
-    .design-name { font-family: ui-monospace, monospace; font-size: 0.88rem; word-break: break-all; flex: 1 1 12rem; }
     .dre-lookup-err { color: #a60; font-size: 0.86rem; margin: 0.25rem 0 0.75rem; }
     .section-err { color: #a00; margin-bottom: 0.5rem; }
     .meta { color: #555; font-size: 0.9rem; margin-bottom: 1rem; }
-    .designs { margin: 0; padding-left: 0; list-style: none; }
+    .designs { margin: 0; padding: 0.5rem 0 0 0.25rem; list-style: none; }
+    details.designs-wrap { margin-bottom: 0.75rem; }
+    details.designs-wrap > summary {
+      cursor: pointer; list-style: none; font-size: 0.95rem; color: #444;
+      padding: 0.2rem 0;
+    }
+    details.designs-wrap > summary::-webkit-details-marker { display: none; }
+    details.designs-wrap > summary::before {
+      content: '+ '; color: #0b57d0; font-weight: bold; margin-right: 0.15rem;
+    }
+    details.designs-wrap[open] > summary::before { content: '− '; }
+    details.design-detail {
+      border: 1px solid #e8e8e8; border-radius: 6px; margin-bottom: 0.45rem; background: #fcfcfc;
+    }
+    details.design-detail > summary {
+      cursor: pointer; list-style: none; padding: 0.45rem 0.6rem;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
+    }
+    details.design-detail > summary::-webkit-details-marker { display: none; }
+    details.design-detail > summary::before {
+      content: '+ '; color: #0b57d0; font-weight: bold; flex-shrink: 0;
+    }
+    details.design-detail[open] > summary::before { content: '− '; }
+    .design-summary-name {
+      font-family: ui-monospace, monospace; font-size: 0.88rem; word-break: break-word;
+      flex: 1 1 12rem; font-weight: 400;
+    }
+    .design-detail-body { padding: 0 0.75rem 0.75rem; border-top: 1px solid #eee; }
+    .design-prod-dl {
+      margin: 0.5rem 0 0.75rem; display: grid;
+      grid-template-columns: 11rem 1fr; gap: 0.25rem 0.65rem; font-size: 0.84rem;
+    }
+    .design-prod-dl dt { color: #555; margin: 0; font-weight: 400; }
+    .design-prod-dl dd { margin: 0; font-family: ui-monospace, monospace; word-break: break-word; font-weight: 400; }
+    .design-detail-actions { margin-bottom: 0.35rem; }
+    .designs-toolbar { margin-top: 0.65rem; }
     a { color: #0b57d0; }
     hr.org-divider {
       width: 100vw;
@@ -75,25 +144,34 @@
     {% for section in orgs_sections %}
       {% if not forloop.first %}<hr class="org-divider" aria-hidden="true">{% endif %}
       <div class="org-block">
-        <h2 class="mono">org_id</h2>
-        <p class="org-meta mono">{{ section.org_id }}</p>
+        <div class="org-fields">
+          <div class="org-field">
+            <span class="org-field-label">org_id</span>
+            <span class="org-field-value mono org-field-value--oneline">{{ section.org_id }}</span>
+          </div>
+        </div>
         {% if section.error %}
           <p class="section-err"><strong>Помилка:</strong> {{ section.error }}</p>
         {% else %}
-          <p class="org-meta">
-            <strong>orgName:</strong> {% if section.orgName %}<span class="mono hub-name">{{ section.orgName }}</span>{% else %}—{% endif %}
-          </p>
+          <div class="org-fields">
+            <div class="org-field">
+              <span class="org-field-label">orgName</span>
+              <span class="org-field-value mono hub-name">{% if section.orgName %}{{ section.orgName }}{% else %}—{% endif %}</span>
+            </div>
+          </div>
 
-          <form method="get" action="/partnerships/" class="dre-open-form">
-            <div class="dre-inline-row">
-              <label class="dre-label" for="dre_id_{{ section.org_id }}">DRE company id</label>
-              <input type="text" class="dre-id-input" name="dre_company_id" id="dre_id_{{ section.org_id }}"
-                     data-dre-storage-key="dreCompanyId:{{ section.org_id }}"
-                     value="{% firstof section.partnerships_dre_company_id section.dre_company_id '' %}"
-                     autocomplete="off"
-                     placeholder="з DRE за orgName"
-                     title="Відкрити partnerships для цього DRE id">
-              <button type="submit" class="btn-action">Show Partnerships/Document rules</button>
+          <form method="get" action="/partnerships/" class="dre-open-form" target="_blank">
+            <div class="org-field">
+              <label class="org-field-label" for="dre_id_{{ section.org_id }}">Document rules company id</label>
+              <div class="dre-controls">
+                <input type="text" class="dre-id-input" name="dre_company_id" id="dre_id_{{ section.org_id }}"
+                       data-dre-storage-key="dreCompanyId:{{ section.org_id }}"
+                       value="{% firstof section.partnerships_dre_company_id section.dre_company_id '' %}"
+                       autocomplete="off"
+                       placeholder="з DRE за orgName"
+                       title="Відкрити partnerships для цього DRE id">
+                <button type="submit" class="btn-action">Show Partnerships/Document rules</button>
+              </div>
             </div>
           </form>
 
@@ -101,22 +179,50 @@
             <p class="dre-lookup-err"><strong>DRE:</strong> {{ section.dre_lookup_error }}</p>
           {% endif %}
 
-          <p class="org-meta"><strong>designs</strong> ({{ section.designs|length }}){% if section.paging %} · є paging у відповіді API{% endif %}</p>
           {% if section.designs %}
-            <ul class="designs">
-              {% for name in section.designs %}
-                <li class="design-row">
-                  <span class="design-name">{{ name }}</span>
-                  <form method="get" action="/design/tree/" class="design-open-form">
-                    <input type="hidden" name="org_id" value="{{ section.org_id }}">
-                    <input type="hidden" name="package" value="{{ name }}">
-                    <button type="submit" class="btn-action">Show design structure</button>
-                  </form>
-                </li>
-              {% endfor %}
-            </ul>
+            <details class="designs-wrap">
+              <summary><strong>designs</strong> ({{ section.designs|length }}){% if section.paging %} · є paging у відповіді API{% endif %}</summary>
+              <ul class="designs">
+                {% for d in section.designs %}
+                  <li>
+                    <details class="design-detail">
+                      <summary>
+                        <span class="design-summary-name">{{ d.artifact_name }}</span>
+                      </summary>
+                      <div class="design-detail-body">
+                        {% if d.prod_viewed_schema %}
+                          <dl class="design-prod-dl">
+                            <dt>document</dt><dd>{{ d.prod_viewed_schema.document|default:"—" }}</dd>
+                            <dt>format</dt><dd>{{ d.prod_viewed_schema.format|default:"—" }}</dd>
+                            <dt>version</dt><dd>{{ d.prod_viewed_schema.version|default:"—" }}</dd>
+                            <dt>orgId (prod)</dt><dd>{{ d.prod_viewed_schema.org_id|default:"—" }}</dd>
+                            <dt>orgName (prod)</dt><dd>{{ d.prod_viewed_schema.org_name|default:"—" }}</dd>
+                          </dl>
+                        {% else %}
+                          <p class="meta" style="margin:0.5rem 0 0.35rem;">Немає файлу sps-view у manifest.</p>
+                        {% endif %}
+                        <div class="design-detail-actions">
+                          <form method="get" action="/design/tree/" class="design-open-form" target="_blank">
+                            <input type="hidden" name="org_id" value="{{ section.org_id }}">
+                            <input type="hidden" name="package" value="{{ d.artifact_name }}">
+                            <button type="submit" class="btn-action">Show design structure (without linked Document rules)</button>
+                          </form>
+                        </div>
+                      </div>
+                    </details>
+                  </li>
+                {% endfor %}
+              </ul>
+            </details>
+            <div class="designs-toolbar">
+              <form method="get" action="{% url 'design-trees-rules-html' %}" class="form-designs-rules" target="_blank" data-dre-input="dre_id_{{ section.org_id }}">
+                <input type="hidden" name="org_id" value="{{ section.org_id }}">
+                <input type="hidden" name="dre_company_id" value="{% firstof section.partnerships_dre_company_id section.dre_company_id '' %}">
+                <button type="submit" class="btn-action">Show designs structure (with linked Document rules)</button>
+              </form>
+            </div>
           {% else %}
-            <p class="meta">Немає пакетів у results.</p>
+            <p class="meta"><strong>designs</strong> (0){% if section.paging %} · є paging у відповіді API{% endif %} — немає пакетів у results.</p>
           {% endif %}
         {% endif %}
       </div>
@@ -135,6 +241,15 @@
       } catch (e) {}
       inp.addEventListener('change', function () {
         try { localStorage.setItem(key, inp.value); } catch (e) {}
+      });
+    });
+    document.querySelectorAll('form.form-designs-rules').forEach(function (f) {
+      f.addEventListener('submit', function () {
+        var id = f.getAttribute('data-dre-input');
+        if (!id) return;
+        var inp = document.getElementById(id);
+        var h = f.querySelector('input[name="dre_company_id"]');
+        if (inp && h) h.value = inp.value;
       });
     });
   })();

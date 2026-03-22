@@ -84,3 +84,9 @@ SPS_ORG_ID = os.environ.get(
     "SPS_ORG_ID",
     "140981461816707381848392334813702103460",
 )
+
+# SPS Identity — GET /identity/orgs/{org_id}/ (ім'я організації для UI / DRE lookup)
+SPS_IDENTITY_BASE = os.environ.get(
+    "SPS_IDENTITY_BASE",
+    "https://test.id.spsc.io",
+).rstrip("/")

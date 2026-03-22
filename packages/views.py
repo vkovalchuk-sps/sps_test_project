@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from django.conf import settings
 from django.views.generic import TemplateView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import design_tree, services
+from . import design_tree, dre_rule_attach, services
 
 
 class PackagesJsonAPIView(APIView):
@@ -15,7 +14,8 @@ class PackagesJsonAPIView(APIView):
       або без параметрів — SPS_ORG_ID з .env
 
     Відповідь: JSON-масив об'єктів для кожної компанії (org):
-      {"org_id", "orgName", "designs", "dre_company_id", "dre_lookup_error",
+      {"org_id", "orgName" (Identity), "designs" (масив {artifact_name, prod_viewed_schema}),
+       "dre_company_id", "dre_lookup_error",
        "partnerships_dre_company_id", "partnerships", "partnerships_error",
        "partnerships_company_name", "paging", "error"}.
     """
@@ -53,7 +53,7 @@ class PackagesJsonAPIView(APIView):
 
 
 class PackagesHtmlView(TemplateView):
-    """GET / — по одному блоку на компанію: org_id, orgName, список designs."""
+    """GET / — по одному блоку на компанію: org_id, orgName (Identity API), список designs."""
 
     template_name = "packages/index.html"
 
@@ -194,4 +194,86 @@ class DesignTreeHtmlView(TemplateView):
             ctx["tree_obj"] = design.to_dict()
         except Exception as exc:
             ctx["error"] = str(exc)
+        return ctx
+
+
+class DesignTreesWithRulesHtmlView(TemplateView):
+    """
+    GET /design/trees/rules/?org_id=&dre_company_id=
+    Усі designs орг.: дерева sps-view + ярлики Document rules на нодах; неприкріплені — внизу.
+    """
+
+    template_name = "packages/design_trees_rules.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        q = self.request.GET
+        ctx["org_id"] = (q.get("org_id") or "").strip()
+        ctx["dre_company_id"] = (q.get("dre_company_id") or "").strip()
+        ctx["page_error"] = None
+        ctx["trees_page_json"] = []
+        ctx["orphan_rules"] = []
+        ctx["partnerships_load_error"] = None
+        if not ctx["org_id"]:
+            ctx["page_error"] = "Потрібен query-параметр org_id."
+            return ctx
+        if not ctx["dre_company_id"]:
+            ctx["page_error"] = (
+                "Потрібен query-параметр dre_company_id (Document rules company id)."
+            )
+            return ctx
+        try:
+            from oauth import get_access_token
+
+            token = get_access_token()
+            rules, ps_err = services.load_all_document_rules_for_dre_company(
+                ctx["dre_company_id"], access_token=token
+            )
+            ctx["partnerships_load_error"] = ps_err
+            raw = services.fetch_packages_raw(
+                org_id=ctx["org_id"], access_token=token
+            )
+            summary = services.summarize_designs_from_payload(ctx["org_id"], raw)
+            designs = summary.get("designs") or []
+            globally_attached: set = set()
+            blocks: list = []
+            for d in designs:
+                name = (d.get("artifact_name") or "").strip()
+                if not name:
+                    continue
+                try:
+                    contents = services.fetch_package_contents_raw(
+                        ctx["org_id"], name, access_token=token
+                    )
+                    des = design_tree.build_design_from_contents_payload(
+                        ctx["org_id"], name, contents
+                    )
+                    att = dre_rule_attach.attach_all_rules_to_tree(des.root, rules)
+                    globally_attached |= att
+                    root_dict = des.root.to_dict()
+                    blocks.append(
+                        {
+                            "artifact_name": name,
+                            "root": root_dict,
+                            "error": None,
+                            "linked_rule_count": dre_rule_attach.count_unique_dre_rules_in_tree_dict(
+                                root_dict
+                            ),
+                        }
+                    )
+                except Exception as exc:
+                    blocks.append(
+                        {
+                            "artifact_name": name,
+                            "root": None,
+                            "error": str(exc),
+                            "linked_rule_count": 0,
+                        }
+                    )
+            ctx["trees_page_json"] = blocks
+            ctx["orphan_rules"] = [
+                r for r in rules if dre_rule_attach.rule_is_orphan(r, globally_attached)
+            ]
+        except Exception as exc:
+            ctx["page_error"] = str(exc)
         return ctx
