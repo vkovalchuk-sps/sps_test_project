@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import json
+
+from django.urls import reverse
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.generic import TemplateView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import design_tree, dre_rule_attach, services
+from . import persistence, services
+from .services import design_tree, dre_rule_attach
 
 
 class PackagesJsonAPIView(APIView):
@@ -55,7 +61,7 @@ class PackagesJsonAPIView(APIView):
 class PackagesHtmlView(TemplateView):
     """GET / — по одному блоку на компанію: org_id, orgName (Identity API), список designs."""
 
-    template_name = "packages/index.html"
+    template_name = "link_document_rules_app/index.html"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -82,7 +88,7 @@ class PackagesHtmlView(TemplateView):
 class PartnershipsHtmlView(TemplateView):
     """GET /partnerships/?dre_company_id=… — partnerships без SPS org_id; назва з відповіді DRE."""
 
-    template_name = "packages/partnerships.html"
+    template_name = "link_document_rules_app/partnerships.html"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -170,7 +176,7 @@ class DesignTreeJsonAPIView(APIView):
 class DesignTreeHtmlView(TemplateView):
     """GET /design/tree/ — форма + розгортання дерева (+)."""
 
-    template_name = "packages/design_tree.html"
+    template_name = "link_document_rules_app/design_tree.html"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -197,13 +203,14 @@ class DesignTreeHtmlView(TemplateView):
         return ctx
 
 
+@method_decorator(ensure_csrf_cookie, name="dispatch")
 class DesignTreesWithRulesHtmlView(TemplateView):
     """
     GET /design/trees/rules/?org_id=&dre_company_id=
     Усі designs орг.: дерева sps-view + ярлики Document rules на нодах; неприкріплені — внизу.
     """
 
-    template_name = "packages/design_trees_rules.html"
+    template_name = "link_document_rules_app/design_trees_rules.html"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -214,6 +221,7 @@ class DesignTreesWithRulesHtmlView(TemplateView):
         ctx["trees_page_json"] = []
         ctx["orphan_rules"] = []
         ctx["partnerships_load_error"] = None
+        ctx["persist_meta"] = {}
         if not ctx["org_id"]:
             ctx["page_error"] = "Потрібен query-параметр org_id."
             return ctx
@@ -235,45 +243,86 @@ class DesignTreesWithRulesHtmlView(TemplateView):
             )
             summary = services.summarize_designs_from_payload(ctx["org_id"], raw)
             designs = summary.get("designs") or []
-            globally_attached: set = set()
-            blocks: list = []
-            for d in designs:
-                name = (d.get("artifact_name") or "").strip()
-                if not name:
-                    continue
-                try:
-                    contents = services.fetch_package_contents_raw(
-                        ctx["org_id"], name, access_token=token
-                    )
-                    des = design_tree.build_design_from_contents_payload(
-                        ctx["org_id"], name, contents
-                    )
-                    att = dre_rule_attach.attach_all_rules_to_tree(des.root, rules)
-                    globally_attached |= att
-                    root_dict = des.root.to_dict()
-                    blocks.append(
-                        {
-                            "artifact_name": name,
-                            "root": root_dict,
-                            "error": None,
-                            "linked_rule_count": dre_rule_attach.count_unique_dre_rules_in_tree_dict(
-                                root_dict
-                            ),
-                        }
-                    )
-                except Exception as exc:
-                    blocks.append(
-                        {
-                            "artifact_name": name,
-                            "root": None,
-                            "error": str(exc),
-                            "linked_rule_count": 0,
-                        }
-                    )
+            artifact_names = [
+                (d.get("artifact_name") or "").strip()
+                for d in designs
+                if (d.get("artifact_name") or "").strip()
+            ]
+            blocks, globally_attached = services.build_design_tree_blocks_parallel(
+                ctx["org_id"],
+                artifact_names,
+                rules,
+                access_token=token,
+            )
+            saved_names = persistence.list_persisted_artifact_names(
+                ctx["org_id"],
+                ctx["dre_company_id"],
+                artifact_names,
+            )
+            for block in blocks:
+                an = (block.get("artifact_name") or "").strip()
+                block["persisted_in_db"] = an in saved_names
             ctx["trees_page_json"] = blocks
+            ctx["persist_meta"] = {
+                "persist_url": reverse("design-tree-rules-persist-api"),
+                "org_id": ctx["org_id"],
+                "dre_company_id": ctx["dre_company_id"],
+            }
             ctx["orphan_rules"] = [
                 r for r in rules if dre_rule_attach.rule_is_orphan(r, globally_attached)
             ]
         except Exception as exc:
             ctx["page_error"] = str(exc)
         return ctx
+
+
+class DesignTreeRulesPersistAPIView(APIView):
+    """
+    POST — зберегти ноди з прилінкованими DR у БД (upsert по org + dre_company_id + artifact).
+    DELETE — видалити збережений зріз (JSON body: org_id, dre_company_id, artifact_name).
+    """
+
+    authentication_classes: list = []
+    permission_classes: list = []
+
+    def post(self, request, *args, **kwargs):
+        data = request.data
+        if not isinstance(data, dict):
+            return Response({"detail": "Очікується JSON-об'єкт."}, status=400)
+        org_id = (data.get("org_id") or "").strip()
+        dre_company_id = (data.get("dre_company_id") or "").strip()
+        artifact_name = (data.get("artifact_name") or "").strip()
+        root = data.get("root")
+        if not isinstance(root, dict):
+            return Response({"detail": "Поле root має бути об'єктом дерева."}, status=400)
+        try:
+            snap, node_count, rule_count = persistence.persist_design_tree_rules(
+                org_id, dre_company_id, artifact_name, root
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        return Response(
+            {
+                "ok": True,
+                "updated_at": snap.updated_at.isoformat(),
+                "node_count": node_count,
+                "rule_link_count": rule_count,
+            }
+        )
+
+    def delete(self, request, *args, **kwargs):
+        try:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return Response({"detail": "Невалідний JSON у тілі запиту."}, status=400)
+        if not isinstance(data, dict):
+            return Response({"detail": "Очікується JSON-об'єкт."}, status=400)
+        org_id = (data.get("org_id") or "").strip()
+        dre_company_id = (data.get("dre_company_id") or "").strip()
+        artifact_name = (data.get("artifact_name") or "").strip()
+        n = persistence.delete_design_tree_rules_snapshot(
+            org_id, dre_company_id, artifact_name
+        )
+        if not n:
+            return Response({"detail": "Запис у БД не знайдено."}, status=404)
+        return Response({"ok": True})

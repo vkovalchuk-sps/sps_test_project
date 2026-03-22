@@ -27,12 +27,13 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.staticfiles",
     "rest_framework",
-    "packages.apps.PackagesConfig",
+    "link_document_rules_app.apps.LinkDocumentRulesAppConfig",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -90,3 +91,14 @@ SPS_IDENTITY_BASE = os.environ.get(
     "SPS_IDENTITY_BASE",
     "https://test.id.spsc.io",
 ).rstrip("/")
+
+
+def _int_env(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, str(default)).strip())
+    except (TypeError, ValueError):
+        return default
+
+
+# Паралельні HTTP (ThreadPoolExecutor) для requests до SPS / DRE
+SPS_HTTP_PARALLEL_WORKERS = max(1, _int_env("SPS_HTTP_PARALLEL_WORKERS", 8))

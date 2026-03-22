@@ -120,7 +120,7 @@ $env:SPS_ORG_ID="140981461816707381848392334813702103460"; .\.venv\Scripts\pytho
 
 ## Django: веб + REST API
 
-Потрібні ті самі змінні OAuth у `.env` і **`SPS_ORG_ID`** (організація для шляху `/orgs/{id}/packages/`). Назву організації (**`orgName`**) на головній і для підбору DRE бере **`GET {SPS_IDENTITY_BASE}/identity/orgs/{org_id}/`** (Bearer той самий, що для Designer); база за замовчуванням **`https://test.id.spsc.io`**, перевизначення — **`SPS_IDENTITY_BASE`** у `.env`.
+Потрібні ті самі змінні OAuth у `.env` і **`SPS_ORG_ID`** (організація для шляху `/orgs/{id}/packages/`). Назву організації (**`orgName`**) на головній і для підбору DRE бере **`GET {SPS_IDENTITY_BASE}/identity/orgs/{org_id}/`** (Bearer той самий, що для Designer); база за замовчуванням **`https://test.id.spsc.io`**, перевизначення — **`SPS_IDENTITY_BASE`** у `.env`. Паралельні **`requests`** до SPS/DRE (кілька org, partnerships detail, contents пакетів) — **`SPS_HTTP_PARALLEL_WORKERS`** у `.env` (за замовч. **8**, мінімум 1).
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -135,10 +135,11 @@ $env:SPS_ORG_ID="140981461816707381848392334813702103460"; .\.venv\Scripts\pytho
 | http://127.0.0.1:8000/api/dre/partnership/{partnership_id}/ | JSON: partnership (**sender**, **receiver**, **documentType**) + **rules** (поля Document Rule зі скріншоту + nested sender/receiver/documentType) |
 | http://127.0.0.1:8000/api/packages/ | JSON **масив**: **`designs`** — елементи `{ artifact_name, prod_viewed_schema }` (з sps-view); також **`partnerships`** тощо |
 | http://127.0.0.1:8000/design/tree/?org_id=…&package=… | HTML: дерево **sps-view** (розгортання `+`) з `…/packages/{name}/contents/?bundle=reportView` |
-| http://127.0.0.1:8000/design/trees/rules/?org_id=…&dre_company_id=… | HTML: **усі** designs орг. з ярликами **criteria / fieldToModify / fieldToMatch** на нодах; внизу — правила без відповідної ноди |
+| http://127.0.0.1:8000/design/trees/rules/?org_id=…&dre_company_id=… | HTML: **усі** designs орг. з ярликами **criteria / fieldToModify / fieldToMatch** на нодах; внизу — правила без відповідної ноди; **Add (update) to DB** / **Remove from DB** (SQLite) |
+| http://127.0.0.1:8000/api/design/trees/rules/persist/ | **POST** JSON `{ org_id, dre_company_id, artifact_name, root }` — зберегти ноди з DR; **DELETE** з тим самим JSON без `root` — видалити зріз |
 | http://127.0.0.1:8000/api/design/tree/?org_id=…&package=… | JSON: `Design` — `root` з полями `name`, `level`, `parent_name`, `children`, `dre_rules` (поки порожній список) |
 
-Проєкт: `config/`, додаток: **`packages/`** (`services.py` — Identity org, SPS packages + зведення `results`; `design_tree.py` — парсинг sps-view).
+Проєкт: `config/`, додаток: **`link_document_rules_app/`** (`link_document_rules_app/services/` — Identity, Transformation Designer, DRE, дерева sps-view (`design_tree.py`), прикріплення правил (`dre_rule_attach.py`), **ThreadPoolExecutor**).
 
 ## Файли
 
@@ -148,7 +149,8 @@ $env:SPS_ORG_ID="140981461816707381848392334813702103460"; .\.venv\Scripts\pytho
 | `oauth/sps_oauth.py` | refresh, authorization code, client_credentials, збереження токенів |
 | `oauth/authorize_local.py` | CLI: лише Authorization Code (`.\.venv\Scripts\python.exe -m oauth.authorize_local`) |
 | `config/` | налаштування Django |
-| `packages/` | Django-додаток: SPS packages + HTML + `/api/packages/` |
+| `link_document_rules_app/` | Django-додаток: SPS packages + HTML + `/api/packages/` |
+| `link_document_rules_app/services/` | HTTP-клієнти та оркестрація (`identity`, `transformation_designer`, `dre`, `org_blocks`, `build_design_trees`, …) |
 | `manage.py` | Django CLI |
 | `fetch_transformation_packages.py` | `oauth.get_access_token()` → GET packages JSON |
 | `requirements.txt` | залежності (у т.ч. Django 3.2 для Python 3.7) |

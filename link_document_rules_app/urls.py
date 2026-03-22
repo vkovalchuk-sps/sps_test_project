@@ -21,6 +21,11 @@ urlpatterns = [
         name="design-trees-rules-html",
     ),
     path(
+        "api/design/trees/rules/persist/",
+        views.DesignTreeRulesPersistAPIView.as_view(),
+        name="design-tree-rules-persist-api",
+    ),
+    path(
         "partnerships/",
         views.PartnershipsHtmlView.as_view(),
         name="partnerships-html",

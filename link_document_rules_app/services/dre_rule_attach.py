@@ -118,17 +118,49 @@ def find_node_for_path(root: DesignNode, segments: List[str]) -> Optional[Design
     return walk(root)
 
 
+def _merge_rule_attachment(node: DesignNode, field: str, rule: Dict[str, Any]) -> None:
+    """
+    Один запис на (нода, rule_id): path_fields накопичує criteria / fieldToModify / fieldToMatch.
+    """
+    rid_str = str(rule.get("id") or "").strip()
+    if not rid_str:
+        return
+    for entry in node.dre_rules:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("rule_id") or "").strip() != rid_str:
+            continue
+        pfs = entry.get("path_fields")
+        if not isinstance(pfs, list):
+            pfs = []
+            old = entry.get("path_field")
+            if isinstance(old, str) and old.strip():
+                pfs.append(old.strip())
+            entry.pop("path_field", None)
+            entry["path_fields"] = pfs
+        if field not in pfs:
+            pfs.append(field)
+        return
+    node.dre_rules.append(
+        {
+            "rule_id": rule.get("id"),
+            "rule_name": rule.get("name"),
+            "rule": dict(rule),
+            "path_fields": [field],
+        }
+    )
+
+
 def attach_rule_paths_to_tree(
     root: DesignNode,
     rule: Dict[str, Any],
 ) -> Set[str]:
     """
-    Для кожного непорожнього criteria / fieldToModify / fieldToMatch додає на цільовий вузол
-    запис у dre_rules. Повертає множину полів, для яких знайшовся вузол.
+    Для кожного непорожнього criteria / fieldToModify / fieldToMatch — цільовий вузол;
+    той самий rule_id на одній ноді не дублюється, поля додаються в path_fields.
+    Повертає множину полів, для яких знайшовся вузол.
     """
     matched_fields: Set[str] = set()
-    rid = rule.get("id")
-    rname = rule.get("name")
     for field in RULE_PATH_FIELDS:
         raw = rule.get(field)
         segs = path_to_segments(raw)
@@ -138,14 +170,7 @@ def attach_rule_paths_to_tree(
         if target is None:
             continue
         matched_fields.add(field)
-        target.dre_rules.append(
-            {
-                "path_field": field,
-                "rule_id": rid,
-                "rule_name": rname,
-                "rule": dict(rule),
-            }
-        )
+        _merge_rule_attachment(target, field, rule)
     return matched_fields
 
 
