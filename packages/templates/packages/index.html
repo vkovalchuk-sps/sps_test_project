@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Packages — Transformation Designer</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #1a1a1a; }
+    body { margin: 2rem; max-width: 960px; }
+    h1 { font-size: 1.35rem; }
+    form { margin-bottom: 1.25rem; }
+    label { font-weight: 600; display: block; margin-bottom: 0.35rem; }
+    textarea { width: 100%; min-height: 5rem; padding: 0.5rem; font-family: ui-monospace, monospace; font-size: 0.85rem; box-sizing: border-box; }
+    .hint { color: #555; font-size: 0.88rem; margin: 0.25rem 0 0.75rem; }
+    button { padding: 0.45rem 1rem; cursor: pointer; margin-top: 0.5rem; }
+    .error { background: #ffe8e8; border: 1px solid #e88; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; }
+    .org-block { margin-bottom: 0; padding-bottom: 1.5rem; }
+    .org-block h2 { font-size: 1.05rem; margin: 0 0 0.35rem; }
+    .org-meta { color: #444; margin-bottom: 0.75rem; }
+    .org-meta strong { color: #111; }
+    .mono { font-family: ui-monospace, monospace; }
+    .dre-label { font-weight: 600; color: #333; margin: 0; }
+    .dre-open-form { margin: 0 0 0.75rem; }
+    .dre-inline-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
+    }
+    .dre-id-input {
+      min-width: 12rem; flex: 1 1 10rem; max-width: 22rem;
+      padding: 0.35rem 0.5rem; font-family: ui-monospace, monospace; font-size: 0.85rem;
+      box-sizing: border-box;
+    }
+    .btn-action {
+      padding: 0.35rem 0.75rem; cursor: pointer; font-size: 0.86rem; flex-shrink: 0;
+      border: 1px solid #0b57d0; background: #0b57d0; color: #fff; border-radius: 6px;
+    }
+    .btn-action:hover { filter: brightness(1.05); }
+    .design-open-form { display: inline; margin: 0; padding: 0; vertical-align: baseline; }
+    .design-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.35rem 0; }
+    .design-name { font-family: ui-monospace, monospace; font-size: 0.88rem; word-break: break-all; flex: 1 1 12rem; }
+    .dre-lookup-err { color: #a60; font-size: 0.86rem; margin: 0.25rem 0 0.75rem; }
+    .section-err { color: #a00; margin-bottom: 0.5rem; }
+    .meta { color: #555; font-size: 0.9rem; margin-bottom: 1rem; }
+    .designs { margin: 0; padding-left: 0; list-style: none; }
+    a { color: #0b57d0; }
+    hr.org-divider {
+      width: 100vw;
+      margin: 0;
+      margin-left: calc(50% - 50vw);
+      border: 0;
+      border-top: 1px solid #1a1a1a;
+      margin-top: 1.75rem;
+      margin-bottom: 1.75rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Transformation Designer — packages (designs)</h1>
+  <p class="meta">
+    JSON API:
+    <a href="{% url 'packages-api' %}?org_ids={{ org_ids|join:','|urlencode }}">/api/packages/?org_ids=…</a>
+  </p>
+
+  <form method="get" action="">
+    <label for="org_ids">Список SPS_ORG_ID (рядок або кома)</label>
+    <p class="hint">Або кілька параметрів <code>org_id</code> у URL.</p>
+    <textarea id="org_ids" name="org_ids" placeholder="140981461816707381848392334813702103460">{{ org_ids_text }}</textarea>
+    <button type="submit">Оновити</button>
+  </form>
+
+  {% if error %}
+    <div class="error"><strong>Помилка:</strong> {{ error }}</div>
+  {% endif %}
+
+  {% if not error %}
+    {% for section in orgs_sections %}
+      {% if not forloop.first %}<hr class="org-divider" aria-hidden="true">{% endif %}
+      <div class="org-block">
+        <h2 class="mono">org_id</h2>
+        <p class="org-meta mono">{{ section.org_id }}</p>
+        {% if section.error %}
+          <p class="section-err"><strong>Помилка:</strong> {{ section.error }}</p>
+        {% else %}
+          <p class="org-meta">
+            <strong>orgName:</strong> {% if section.orgName %}<span class="mono hub-name">{{ section.orgName }}</span>{% else %}—{% endif %}
+          </p>
+
+          <form method="get" action="/partnerships/" class="dre-open-form">
+            <div class="dre-inline-row">
+              <label class="dre-label" for="dre_id_{{ section.org_id }}">DRE company id</label>
+              <input type="text" class="dre-id-input" name="dre_company_id" id="dre_id_{{ section.org_id }}"
+                     data-dre-storage-key="dreCompanyId:{{ section.org_id }}"
+                     value="{% firstof section.partnerships_dre_company_id section.dre_company_id '' %}"
+                     autocomplete="off"
+                     placeholder="з DRE за orgName"
+                     title="Відкрити partnerships для цього DRE id">
+              <button type="submit" class="btn-action">Show Partnerships/Document rules</button>
+            </div>
+          </form>
+
+          {% if section.dre_lookup_error %}
+            <p class="dre-lookup-err"><strong>DRE:</strong> {{ section.dre_lookup_error }}</p>
+          {% endif %}
+
+          <p class="org-meta"><strong>designs</strong> ({{ section.designs|length }}){% if section.paging %} · є paging у відповіді API{% endif %}</p>
+          {% if section.designs %}
+            <ul class="designs">
+              {% for name in section.designs %}
+                <li class="design-row">
+                  <span class="design-name">{{ name }}</span>
+                  <form method="get" action="/design/tree/" class="design-open-form">
+                    <input type="hidden" name="org_id" value="{{ section.org_id }}">
+                    <input type="hidden" name="package" value="{{ name }}">
+                    <button type="submit" class="btn-action">Show design structure</button>
+                  </form>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="meta">Немає пакетів у results.</p>
+          {% endif %}
+        {% endif %}
+      </div>
+    {% empty %}
+      <p class="meta">Немає даних.</p>
+    {% endfor %}
+  {% endif %}
+  <script>
+  (function () {
+    document.querySelectorAll('input.dre-id-input[data-dre-storage-key]').forEach(function (inp) {
+      var key = inp.getAttribute('data-dre-storage-key');
+      if (!key) return;
+      try {
+        var saved = localStorage.getItem(key);
+        if (saved !== null) inp.value = saved;
+      } catch (e) {}
+      inp.addEventListener('change', function () {
+        try { localStorage.setItem(key, inp.value); } catch (e) {}
+      });
+    });
+  })();
+  </script>
+</body>
+</html>

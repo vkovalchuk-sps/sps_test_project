@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Partnerships — DRE</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #1a1a1a; }
+    body { margin: 2rem; max-width: 960px; }
+    h1 { font-size: 1.35rem; margin-bottom: 0.25rem; }
+    .sub { color: #555; font-size: 0.95rem; margin-bottom: 1rem; }
+    a { color: #0b57d0; }
+    .meta { color: #555; font-size: 0.9rem; margin-bottom: 1rem; }
+    .error { background: #ffe8e8; border: 1px solid #e88; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; }
+    .mono { font-family: ui-monospace, monospace; }
+    .dre-refresh-form {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem;
+      margin: 0.75rem 0 1rem; padding: 0.75rem 0; border-bottom: 1px solid #eee;
+    }
+    .dre-label { font-weight: 600; color: #333; margin: 0; }
+    .dre-id-input {
+      min-width: 14rem; flex: 1 1 12rem; max-width: 22rem;
+      padding: 0.35rem 0.5rem; font-family: ui-monospace, monospace; font-size: 0.85rem;
+      box-sizing: border-box;
+    }
+    .btn-action {
+      padding: 0.35rem 0.75rem; cursor: pointer; font-size: 0.86rem; flex-shrink: 0;
+      border: 1px solid #0b57d0; background: #0b57d0; color: #fff; border-radius: 6px;
+    }
+    .btn-action:hover { filter: brightness(1.05); }
+    .partnerships-err { color: #a60; font-size: 0.86rem; margin: 0.35rem 0 0.75rem; }
+    .pship-block { position: relative; margin-bottom: 0.65rem; }
+    .pship-row-wrap {
+      display: flex; align-items: flex-start; gap: 0.5rem;
+      border: 1px solid #e4e4e4; border-radius: 6px; background: #fafafa;
+      padding: 0.35rem 0.5rem;
+    }
+    details.pship-main { flex: 1; min-width: 0; }
+    details.pship-main > summary {
+      cursor: pointer; list-style: none; padding: 0.35rem 0.25rem;
+      font-size: 0.86rem; word-break: break-all;
+    }
+    details.pship-main > summary::-webkit-details-marker { display: none; }
+    details.pship-main > summary::before {
+      content: '+ '; color: #0b57d0; font-weight: bold; margin-right: 0.15rem;
+    }
+    details.pship-main[open] > summary::before { content: '− '; }
+    .pship-rules {
+      padding: 0.5rem 0 0.25rem 0.75rem;
+      border-top: 1px solid #e0e0e0; margin-top: 0.35rem; font-size: 0.86rem;
+    }
+    .btn-info {
+      flex-shrink: 0; width: 2rem; height: 2rem; padding: 0; border-radius: 50%;
+      border: 1px solid #0b57d0; background: #fff; color: #0b57d0;
+      font-size: 1rem; font-weight: 700; line-height: 1; cursor: pointer; margin-top: 0.15rem;
+    }
+    .btn-info:hover, .btn-info[aria-expanded="true"] {
+      background: #0b57d0; color: #fff;
+    }
+    .info-popover {
+      position: absolute; right: 0; top: 2.85rem;
+      width: min(320px, calc(100vw - 2.5rem)); max-height: 65vh; overflow: auto;
+      background: #fff; border: 1px solid #c5c5c5; border-radius: 8px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.14); padding: 0.65rem 0.85rem; z-index: 50;
+      font-size: 0.82rem;
+    }
+    .info-popover h4 { margin: 0 0 0.4rem; font-size: 0.88rem; color: #222; }
+    .kv { margin: 0; display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.2rem 0.5rem; }
+    .kv dt { color: #555; margin: 0; }
+    .kv dd { margin: 0; font-family: ui-monospace, monospace; word-break: break-word; }
+    details.doc-rule {
+      border: 1px solid #e8e8e8; border-radius: 6px; margin-bottom: 0.45rem; background: #fcfcfc;
+    }
+    details.doc-rule > summary {
+      cursor: pointer; padding: 0.45rem 0.6rem; list-style: none; font-weight: 600;
+    }
+    details.doc-rule > summary::-webkit-details-marker { display: none; }
+    details.doc-rule > summary::before {
+      content: '+ '; color: #0b57d0; font-weight: bold;
+    }
+    details.doc-rule[open] > summary::before { content: '− '; }
+    .rule-body { padding: 0.5rem 0.75rem 0.75rem; border-top: 1px solid #eee; }
+    .rule-sub { margin-top: 0.5rem; font-size: 0.82rem; color: #444; }
+    .rule-sub strong { display: block; margin-bottom: 0.25rem; color: #222; }
+  </style>
+</head>
+<body>
+  <p class="meta"><a href="{% url 'packages-html' %}">← Packages</a></p>
+
+  {% if page_error %}
+    <div class="error"><strong>Помилка:</strong> {{ page_error }}</div>
+  {% else %}
+    <h1>{% if company_name %}{{ company_name }}{% else %}<span class="mono">{{ dre_company_id }}</span>{% endif %}</h1>
+    <p class="sub">Partnerships (Document rules) · DRE company id: <span class="mono">{{ dre_company_id }}</span></p>
+
+    <form method="get" action="/partnerships/" class="dre-refresh-form">
+      <label class="dre-label" for="dre_id_detail">DRE company id</label>
+      <input type="text" class="dre-id-input mono" name="dre_company_id" id="dre_id_detail"
+             value="{{ dre_company_id }}" autocomplete="off">
+      <button type="submit" class="btn-action">Show Partnerships/Document rules</button>
+    </form>
+
+    <p class="meta"><strong>Partnerships</strong> ({{ partnerships|length }}) — <strong>+</strong> завантажує Document rules (спочатку згорнуті). <strong>ⓘ</strong> — дані partnership зі списку, без додаткового запиту.</p>
+    {% if partnerships_error %}
+      <p class="partnerships-err"><strong>DRE partnerships:</strong> {{ partnerships_error }}</p>
+    {% endif %}
+    {% if partnerships %}
+      <div id="pship-list">
+        {% for p in partnerships %}
+          <div class="pship-block" data-pid="{{ p.id }}">
+            <div class="pship-row-wrap">
+              <details class="pship-main">
+                <summary class="mono">{{ p.id }} — {{ p.sender_name|default:"—" }} → {{ p.receiver_name|default:"—" }} — {{ p.document_name|default:"—" }}</summary>
+                <div class="pship-rules" id="rules-{{ p.id }}" data-state="empty"></div>
+              </details>
+              <button type="button" class="btn-info" data-pid="{{ p.id }}" title="Коротко про partnership" aria-label="Інформація про partnership" aria-expanded="false">ⓘ</button>
+            </div>
+            <div class="info-popover" id="pop-{{ p.id }}" hidden role="dialog" aria-label="Partnership"></div>
+          </div>
+        {% endfor %}
+      </div>
+    {% elif not partnerships_error %}
+      <p class="meta">Порожній список partnerships.</p>
+    {% endif %}
+  {% endif %}
+
+  {% if partnerships %}
+  {{ partnerships|json_script:"pship-bootstrap-data" }}
+  <script>
+  (function () {
+    var cache = {};
+    var bootstrapById = {};
+    try {
+      var bootEl = document.getElementById('pship-bootstrap-data');
+      if (bootEl && bootEl.textContent) {
+        JSON.parse(bootEl.textContent).forEach(function (p) {
+          if (p && p.id) bootstrapById[p.id] = p;
+        });
+      }
+    } catch (e) { bootstrapById = {}; }
+    function esc(s) {
+      if (s === null || s === undefined) return '—';
+      if (s === '') return '—';
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/"/g, '&quot;');
+    }
+    function fmtVal(v) {
+      if (v === null || v === undefined || v === '') return '—';
+      if (typeof v === 'object') return esc(JSON.stringify(v));
+      return esc(String(v));
+    }
+    function dlFromPairs(pairs) {
+      var h = '<dl class="kv">';
+      pairs.forEach(function (pr) {
+        h += '<dt>' + esc(pr[0]) + '</dt><dd>' + fmtVal(pr[1]) + '</dd>';
+      });
+      h += '</dl>';
+      return h;
+    }
+    function partyBlock(title, party) {
+      if (!party) party = {};
+      return '<div class="rule-sub"><strong>' + esc(title) + '</strong>' +
+        dlFromPairs([['id', party.id], ['name', party.name]]) + '</div>';
+    }
+    function docBlock(title, doc) {
+      if (!doc) doc = {};
+      return '<div class="rule-sub"><strong>' + esc(title) + '</strong>' +
+        dlFromPairs([
+          ['id', doc.id],
+          ['name', doc.name],
+          ['format', doc.format],
+          ['version', doc.version],
+          ['ediType', doc.ediType]
+        ]) + '</div>';
+    }
+    function renderPartnershipOnly(d) {
+      return partyBlock('sender', d.sender) +
+        partyBlock('receiver', d.receiver) +
+        docBlock('documentType', d.documentType);
+    }
+    function renderRulesOnly(d) {
+      var rules = d.rules || [];
+      var h = '<p class="meta" style="margin:0 0 0.5rem;"><strong>Document rules</strong> (' + rules.length + ')</p>';
+      rules.forEach(function (r) {
+        h += '<details class="doc-rule"><summary>' + esc(r.name || 'Rule') + ' <span class="mono">(' + esc(r.id) + ')</span></summary>';
+        h += '<div class="rule-body">';
+        h += dlFromPairs([
+          ['id', r.id],
+          ['name', r.name],
+          ['type', r.type],
+          ['action', r.action],
+          ['parent', r.parent],
+          ['order', r.order],
+          ['criteria', r.criteria],
+          ['fieldToModify', r.fieldToModify],
+          ['newValue', r.newValue],
+          ['fieldToMatch', r.fieldToMatch],
+          ['setMatchRequired', r.setMatchRequired],
+          ['setValues', r.setValues],
+          ['modifiedBy', r.modifiedBy],
+          ['modifiedDateTime', r.modifiedDateTime]
+        ]);
+        h += partyBlock('sender (rule)', r.sender);
+        h += partyBlock('receiver (rule)', r.receiver);
+        h += docBlock('documentType (rule)', r.documentType);
+        h += '</div></details>';
+      });
+      return h;
+    }
+    function detailUrl(pid) {
+      return '/api/dre/partnership/' + encodeURIComponent(pid) + '/';
+    }
+    function ensureDetail(pid) {
+      if (cache[pid]) return Promise.resolve(cache[pid]);
+      return fetch(detailUrl(pid), { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          if (!x.ok) throw new Error(typeof x.j.detail === 'string' ? x.j.detail : JSON.stringify(x.j));
+          cache[pid] = x.j;
+          return x.j;
+        });
+    }
+    function closeAllPopovers() {
+      document.querySelectorAll('.info-popover').forEach(function (pop) { pop.hidden = true; pop.innerHTML = ''; });
+      document.querySelectorAll('.btn-info').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+    }
+    document.addEventListener('click', function (ev) {
+      if (ev.target.closest('.btn-info') || ev.target.closest('.info-popover')) return;
+      closeAllPopovers();
+    });
+    document.querySelectorAll('details.pship-main').forEach(function (det) {
+      det.addEventListener('toggle', function () {
+        if (!det.open) return;
+        var block = det.closest('.pship-block');
+        var pid = block && block.getAttribute('data-pid');
+        var box = pid && document.getElementById('rules-' + pid);
+        if (!box || box.getAttribute('data-state') === 'ready') return;
+        box.setAttribute('data-state', 'loading');
+        box.textContent = 'Завантаження…';
+        ensureDetail(pid)
+          .then(function (d) {
+            box.setAttribute('data-state', 'ready');
+            box.innerHTML = renderRulesOnly(d);
+          })
+          .catch(function (e) {
+            box.setAttribute('data-state', 'error');
+            box.innerHTML = '<p class="partnerships-err"><strong>Помилка:</strong> ' + esc(e.message) + '</p>';
+          });
+      });
+    });
+    document.querySelectorAll('.btn-info').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        e.preventDefault();
+        var pid = btn.getAttribute('data-pid');
+        if (!pid) return;
+        var pop = document.getElementById('pop-' + pid);
+        if (!pop) return;
+        var wasOpen = !pop.hidden;
+        closeAllPopovers();
+        if (wasOpen) return;
+        pop.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        var boot = bootstrapById[pid];
+        if (boot) {
+          pop.innerHTML = '<h4>Partnership</h4>' + renderPartnershipOnly(boot);
+          return;
+        }
+        pop.innerHTML = '<p class="partnerships-err">Завантаження…</p>';
+        ensureDetail(pid)
+          .then(function (d) {
+            pop.innerHTML = '<h4>Partnership</h4>' + renderPartnershipOnly(d);
+          })
+          .catch(function (err) {
+            pop.innerHTML = '<p class="partnerships-err"><strong>Помилка:</strong> ' + esc(err.message) + '</p>';
+          });
+      });
+    });
+  })();
+  </script>
+  {% endif %}
+</body>
+</html>

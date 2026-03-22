@@ -1,0 +1,22 @@
+# Local / IDE / secrets
+.env
+.oauth_tokens.json
+.oauth_tokens.json.tmp
+.python-version
+
+# Virtualenv & editor
+.venv/
+.cursor/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Django / DB
+db.sqlite3
+
+# Project-specific (not versioned)
+111/
+fetch_transformation_packages.py

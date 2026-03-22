@@ -1,0 +1,5 @@
+requests>=2.28.0
+python-dotenv>=0.19.0
+# Очікуваний інтерпретатор: Python 3.12.x (.venv — див. scripts/create_venv.ps1)
+Django>=4.2,<5
+djangorestframework>=3.14.0

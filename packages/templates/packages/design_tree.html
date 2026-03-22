@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Дерево дизайну (sps-view)</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #1a1a1a; }
+    body { margin: 2rem; max-width: 1100px; }
+    h1 { font-size: 1.35rem; }
+    a { color: #0b57d0; }
+    form { margin-bottom: 1.25rem; display: grid; gap: 0.75rem; max-width: 42rem; }
+    label { font-weight: 600; display: block; margin-bottom: 0.25rem; }
+    input[type="text"] { width: 100%; padding: 0.45rem 0.5rem; font-size: 0.9rem; box-sizing: border-box; }
+    button[type="submit"] { padding: 0.45rem 1rem; cursor: pointer; width: fit-content; }
+    .error { background: #ffe8e8; border: 1px solid #e88; padding: 1rem; border-radius: 6px; margin-bottom: 1rem; }
+    .meta { color: #555; font-size: 0.9rem; margin-bottom: 1rem; }
+    .tree-wrap { border: 1px solid #ddd; border-radius: 8px; padding: 0.75rem 0.5rem; max-height: 70vh; overflow: auto; font-size: 0.88rem; }
+    .node { margin-left: 0; }
+    .node-head { display: flex; align-items: baseline; gap: 0.35rem; min-height: 1.5rem; }
+    .toggle {
+      flex: 0 0 1.5rem; width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid #bbb;
+      border-radius: 4px; background: #f8f8f8; cursor: pointer; font-size: 1rem; line-height: 1;
+    }
+    .toggle:disabled { visibility: hidden; border-color: transparent; background: transparent; cursor: default; }
+    .label { font-family: ui-monospace, monospace; word-break: break-all; }
+    .level-hint { color: #888; font-size: 0.78rem; }
+    .node-kids { margin-left: 1.1rem; border-left: 1px solid #e8e8e8; padding-left: 0.35rem; }
+  </style>
+</head>
+<body>
+  <h1>Дерево дизайну (sps-view)</h1>
+  <p class="meta">
+    <a href="{% url 'packages-html' %}">← packages</a>
+    · JSON:
+    <a href="{% url 'design-tree-api' %}?org_id={{ org_id|urlencode }}&amp;package={{ package|urlencode }}">/api/design/tree/</a>
+  </p>
+
+  <form method="get" action="">
+    <div>
+      <label for="org_id">org_id</label>
+      <input type="text" id="org_id" name="org_id" value="{{ org_id }}" autocomplete="off">
+    </div>
+    <div>
+      <label for="package">package (artifactName дизайну)</label>
+      <input type="text" id="package" name="package" value="{{ package }}" autocomplete="off">
+    </div>
+    <button type="submit">Завантажити дерево</button>
+  </form>
+
+  {% if error %}
+    <div class="error"><strong>Помилка:</strong> {{ error }}</div>
+  {% endif %}
+
+  {% if tree_obj %}
+    <p class="meta"><strong>{{ tree_obj.package_name }}</strong> · org <span class="label">{{ tree_obj.org_id }}</span></p>
+    {{ tree_obj.root|json_script:"design-tree-root" }}
+    <div class="tree-wrap" id="tree-root" aria-label="Дерево нод"></div>
+    <script>
+(function () {
+  const el = document.getElementById('tree-root');
+  const raw = document.getElementById('design-tree-root');
+  if (!el || !raw) return;
+  let root;
+  try { root = JSON.parse(raw.textContent); } catch (e) { el.textContent = 'Некоректний JSON дерева.'; return; }
+
+  function build(node) {
+    const wrap = document.createElement('div');
+    wrap.className = 'node';
+    const head = document.createElement('div');
+    head.className = 'node-head';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toggle';
+    const kids = node.children && node.children.length;
+    const kidsEl = document.createElement('div');
+    kidsEl.className = 'node-kids';
+    if (kids) {
+      btn.textContent = '+';
+      btn.setAttribute('aria-expanded', 'false');
+      kidsEl.hidden = true;
+      for (const c of node.children) kidsEl.appendChild(build(c));
+      btn.addEventListener('click', function () {
+        const open = kidsEl.hidden;
+        kidsEl.hidden = !open;
+        btn.textContent = open ? '−' : '+';
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    } else {
+      btn.disabled = true;
+    }
+    const lab = document.createElement('span');
+    lab.className = 'label';
+    lab.textContent = node.name || '?';
+    const lv = document.createElement('span');
+    lv.className = 'level-hint';
+    lv.textContent = ' L' + (node.level != null ? node.level : '');
+    head.appendChild(btn);
+    head.appendChild(lab);
+    head.appendChild(lv);
+    wrap.appendChild(head);
+    if (kids) wrap.appendChild(kidsEl);
+    return wrap;
+  }
+
+  el.appendChild(build(root));
+})();
+    </script>
+  {% endif %}
+</body>
+</html>
