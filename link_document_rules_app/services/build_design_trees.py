@@ -1,4 +1,4 @@
-"""Побудова дерев дизайну + прикріплення Document rules (паралельно)."""
+"""Build design trees + attach Document rules (parallel)."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ def build_design_tree_blocks_parallel(
     max_workers: Optional[int] = None,
 ) -> Tuple[List[Dict[str, Any]], Set[Tuple[str, str]]]:
     """
-    Паралельне завантаження contents + побудова дерев та прикріплення rules.
-    Повертає (blocks у порядку artifact_names, об'єднану множину attach для orphan-логіки).
+    Parallel contents fetch + tree build and rule attachment.
+    Returns (blocks in artifact_names order, merged attach set for orphan logic).
     """
     oid = (org_id or "").strip()
     tok = access_token
@@ -32,7 +32,7 @@ def build_design_tree_blocks_parallel(
                 {
                     "artifact_name": name or "",
                     "root": None,
-                    "error": "artifact_name порожній",
+                    "error": "artifact_name is empty",
                     "linked_rule_count": 0,
                 },
                 set(),
@@ -72,3 +72,103 @@ def build_design_tree_blocks_parallel(
     for p in pairs:
         combined |= p[1]
     return blocks, combined
+
+
+def flatten_tree_nodes_with_rules(
+    artifact_name: str,
+    root: Optional[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Flat pre-order: each node with node_path and dre_rules (as in to_dict())."""
+    if not root or not isinstance(root, dict):
+        return []
+    rows: List[Dict[str, Any]] = []
+
+    def walk(n: Dict[str, Any], path_names: List[str]) -> None:
+        name = (n.get("name") or "?").strip() or "?"
+        cur = path_names + [name]
+        path_str = "/".join(cur)
+        rows.append(
+            {
+                "artifact_name": artifact_name,
+                "node_path": path_str,
+                "level": n.get("level"),
+                "dre_rules": list(n.get("dre_rules") or []),
+            }
+        )
+        for ch in n.get("children") or []:
+            if isinstance(ch, dict):
+                walk(ch, cur)
+
+    walk(root, [])
+    return rows
+
+
+def build_design_trees_rules_api_payload(
+    org_id: str,
+    dre_company_id: str,
+    *,
+    access_token: str,
+) -> Dict[str, Any]:
+    """
+    Same data source as HTML /design/trees/rules/: trees with DR, flat node list, orphan rules.
+    """
+    from .db_operations import list_persisted_artifact_names
+    from .dre import load_all_document_rules_for_dre_company
+    from .identity import fetch_org_name_from_identity
+    from .transformation_designer import fetch_packages_raw, summarize_designs_from_payload
+
+    oid = (org_id or "").strip()
+    dre = (dre_company_id or "").strip()
+    if not oid or not dre:
+        raise ValueError("org_id and dre_company_id are required.")
+
+    org_name = fetch_org_name_from_identity(oid, access_token=access_token)
+    rules, ps_err = load_all_document_rules_for_dre_company(
+        dre, access_token=access_token
+    )
+    raw = fetch_packages_raw(org_id=oid, access_token=access_token)
+    summary = summarize_designs_from_payload(oid, raw)
+    designs = summary.get("designs") or []
+    artifact_names = [
+        (d.get("artifact_name") or "").strip()
+        for d in designs
+        if (d.get("artifact_name") or "").strip()
+    ]
+    blocks, globally_attached = build_design_tree_blocks_parallel(
+        oid,
+        artifact_names,
+        rules,
+        access_token=access_token,
+    )
+    saved = list_persisted_artifact_names(oid, dre, artifact_names)
+
+    designs_out: List[Dict[str, Any]] = []
+    nodes: List[Dict[str, Any]] = []
+    for block in blocks:
+        an = (block.get("artifact_name") or "").strip()
+        designs_out.append(
+            {
+                "artifact_name": block.get("artifact_name"),
+                "root": block.get("root"),
+                "error": block.get("error"),
+                "linked_rule_count": block.get("linked_rule_count", 0),
+                "persisted_in_db": an in saved,
+            }
+        )
+        root = block.get("root")
+        if isinstance(root, dict):
+            nodes.extend(flatten_tree_nodes_with_rules(an, root))
+
+    orphan_rules = [
+        r for r in rules if _dra.rule_is_orphan(r, globally_attached)
+    ]
+
+    return {
+        "org_id": oid,
+        "org_name": org_name,
+        "dre_company_id": dre,
+        "partnerships_load_error": ps_err,
+        "designs": designs_out,
+        "nodes": nodes,
+        "orphan_rules": orphan_rules,
+    }

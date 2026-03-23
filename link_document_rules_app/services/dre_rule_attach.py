@@ -1,7 +1,7 @@
 """
-Прикріплення Document rules до вузлів дерева дизайну за шляхами criteria / fieldToModify / fieldToMatch.
-Слеші всередині `[...]` не ділять шлях; після виділення сегментів вміст `[...]` у кожному сегменті відкидається.
-Послідовності `//` згортаються як один роздільник (як `/`).
+Attach Document rules to design tree nodes using criteria / fieldToModify / fieldToMatch paths.
+Slashes inside `[...]` do not split the path; after splitting, `[...]` content in each segment is stripped.
+Sequences `//` collapse to one separator (like `/`).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ _slash_run_re = re.compile(r"/+")
 
 
 def normalize_path_slashes(path: str) -> str:
-    """Послідовності '/' згортаються в один; ведучі/кінцеві слеші прибираються (// як /)."""
+    """Collapse runs of '/' to one; strip leading/trailing slashes (// as /)."""
     p = (path or "").strip()
     if not p:
         return ""
@@ -34,7 +34,7 @@ def strip_brackets_from_segment(segment: str) -> str:
 
 
 def split_path_on_slashes_outside_brackets(path: str) -> List[str]:
-    """Розбити по '/', ігнуючи слеші всередині `[...]` (умови в XPath-подібних шляхах)."""
+    """Split on '/' ignoring slashes inside `[...]` (XPath-like conditions)."""
     out: List[str] = []
     cur: List[str] = []
     depth = 0
@@ -58,8 +58,8 @@ def split_path_on_slashes_outside_brackets(path: str) -> List[str]:
 
 def path_to_segments(path: Optional[Any]) -> Optional[List[str]]:
     """
-    Нормалізація слешів (// та кілька / → один рівень), потім розбиття по '/'
-    лише поза квадратними дужками; у кожному сегменті вміст `[...]` відкидається.
+    Normalize slashes (// and multiple / → one level), then split on '/'
+    only outside square brackets; strip `[...]` inside each segment.
     """
     if path is None:
         return None
@@ -87,8 +87,8 @@ def node_matches_segment(node: DesignNode, segment: str) -> bool:
 
 def find_node_for_path(root: DesignNode, segments: List[str]) -> Optional[DesignNode]:
     """
-    Знайти вузол, що відповідає ланцюгу сегментів: перший збіг у pre-order,
-    з якого вниз по дітях проходить увесь хвіст шляху.
+    Find the node matching the segment chain: first pre-order match from which
+    the rest of the path descends through children.
     """
     if not segments:
         return None
@@ -120,7 +120,7 @@ def find_node_for_path(root: DesignNode, segments: List[str]) -> Optional[Design
 
 def _merge_rule_attachment(node: DesignNode, field: str, rule: Dict[str, Any]) -> None:
     """
-    Один запис на (нода, rule_id): path_fields накопичує criteria / fieldToModify / fieldToMatch.
+    One record per (node, rule_id): path_fields accumulates criteria / fieldToModify / fieldToMatch.
     """
     rid_str = str(rule.get("id") or "").strip()
     if not rid_str:
@@ -156,9 +156,9 @@ def attach_rule_paths_to_tree(
     rule: Dict[str, Any],
 ) -> Set[str]:
     """
-    Для кожного непорожнього criteria / fieldToModify / fieldToMatch — цільовий вузол;
-    той самий rule_id на одній ноді не дублюється, поля додаються в path_fields.
-    Повертає множину полів, для яких знайшовся вузол.
+    For each non-empty criteria / fieldToModify / fieldToMatch — target node;
+    same rule_id on one node is not duplicated; fields are merged into path_fields.
+    Returns the set of fields for which a node was found.
     """
     matched_fields: Set[str] = set()
     for field in RULE_PATH_FIELDS:
@@ -179,7 +179,7 @@ def attach_all_rules_to_tree(
     rules: List[Dict[str, Any]],
 ) -> Set[Tuple[str, str]]:
     """
-    Повертає множину (rule_id_str, path_field) для кожного успішного прикріплення.
+    Returns set of (rule_id_str, path_field) for each successful attachment.
     """
     attached: Set[Tuple[str, str]] = set()
     for rule in rules:
@@ -196,7 +196,7 @@ def rule_is_orphan(
     rule: Dict[str, Any],
     globally_attached: Set[Tuple[str, str]],
 ) -> bool:
-    """Правило «не оброблене», якщо жоден з наявних шляхів не прикріпився ні до однієї ноди."""
+    """Rule is orphan if none of its paths attached to any node."""
     rid = str(rule.get("id") or "")
     if not rid:
         return True
@@ -210,7 +210,7 @@ def rule_is_orphan(
 
 
 def _unique_rule_ids_in_tree_dict(root: Optional[Dict[str, Any]]) -> Set[str]:
-    """Унікальні rule_id серед усіх dre_rules у піддереві."""
+    """Unique rule_id across all dre_rules in subtree."""
     ids: Set[str] = set()
     if not root or not isinstance(root, dict):
         return ids
@@ -226,5 +226,5 @@ def _unique_rule_ids_in_tree_dict(root: Optional[Dict[str, Any]]) -> Set[str]:
 
 
 def count_unique_dre_rules_in_tree_dict(root: Optional[Dict[str, Any]]) -> int:
-    """Кількість різних Document rule (за rule_id) у піддереві, без повторів між нодами."""
+    """Count distinct Document rules (by rule_id) in subtree, no duplicates across nodes."""
     return len(_unique_rule_ids_in_tree_dict(root))

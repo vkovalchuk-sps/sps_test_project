@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -120,24 +120,29 @@
       margin-top: 1.75rem;
       margin-bottom: 1.75rem;
     }
+    hr.after-update-divider {
+      width: 100vw;
+      margin: 0;
+      margin-left: calc(50% - 50vw);
+      border: 0;
+      border-top: 1px solid #1a1a1a;
+      margin-top: 1.25rem;
+      margin-bottom: 1.75rem;
+    }
   </style>
 </head>
 <body>
   <h1>Transformation Designer — packages (designs)</h1>
-  <p class="meta">
-    JSON API:
-    <a href="{% url 'packages-api' %}?org_ids={{ org_ids|join:','|urlencode }}">/api/packages/?org_ids=…</a>
-  </p>
 
   <form method="get" action="">
-    <label for="org_ids">Список SPS_ORG_ID (рядок або кома)</label>
-    <p class="hint">Або кілька параметрів <code>org_id</code> у URL.</p>
+    <label for="org_ids"><code>org_id</code> list (one per line or comma-separated)</label>
     <textarea id="org_ids" name="org_ids" placeholder="140981461816707381848392334813702103460">{{ org_ids_text }}</textarea>
-    <button type="submit">Оновити</button>
+    <button type="submit">Refresh</button>
   </form>
+  <hr class="after-update-divider" aria-hidden="true">
 
   {% if error %}
-    <div class="error"><strong>Помилка:</strong> {{ error }}</div>
+    <div class="error"><strong>Error:</strong> {{ error }}</div>
   {% endif %}
 
   {% if not error %}
@@ -151,7 +156,7 @@
           </div>
         </div>
         {% if section.error %}
-          <p class="section-err"><strong>Помилка:</strong> {{ section.error }}</p>
+          <p class="section-err"><strong>Error:</strong> {{ section.error }}</p>
         {% else %}
           <div class="org-fields">
             <div class="org-field">
@@ -168,8 +173,8 @@
                        data-dre-storage-key="dreCompanyId:{{ section.org_id }}"
                        value="{% firstof section.partnerships_dre_company_id section.dre_company_id '' %}"
                        autocomplete="off"
-                       placeholder="з DRE за orgName"
-                       title="Відкрити partnerships для цього DRE id">
+                       placeholder="from DRE by orgName"
+                       title="Open partnerships for this DRE id">
                 <button type="submit" class="btn-action">Show Partnerships/Document rules</button>
               </div>
             </div>
@@ -181,7 +186,7 @@
 
           {% if section.designs %}
             <details class="designs-wrap">
-              <summary><strong>designs</strong> ({{ section.designs|length }}){% if section.paging %} · є paging у відповіді API{% endif %}</summary>
+              <summary><strong>designs</strong> ({{ section.designs|length }}){% if section.paging %} · response has paging{% endif %}</summary>
               <ul class="designs">
                 {% for d in section.designs %}
                   <li>
@@ -199,7 +204,7 @@
                             <dt>orgName (prod)</dt><dd>{{ d.prod_viewed_schema.org_name|default:"—" }}</dd>
                           </dl>
                         {% else %}
-                          <p class="meta" style="margin:0.5rem 0 0.35rem;">Немає файлу sps-view у manifest.</p>
+                          <p class="meta" style="margin:0.5rem 0 0.35rem;">No sps-view file in manifest.</p>
                         {% endif %}
                         <div class="design-detail-actions">
                           <form method="get" action="/design/tree/" class="design-open-form" target="_blank">
@@ -222,12 +227,12 @@
               </form>
             </div>
           {% else %}
-            <p class="meta"><strong>designs</strong> (0){% if section.paging %} · є paging у відповіді API{% endif %} — немає пакетів у results.</p>
+            <p class="meta"><strong>designs</strong> (0){% if section.paging %} · response has paging{% endif %} — no packages in results.</p>
           {% endif %}
         {% endif %}
       </div>
     {% empty %}
-      <p class="meta">Немає даних.</p>
+      <p class="meta">No data.</p>
     {% endfor %}
   {% endif %}
   <script>

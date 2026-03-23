@@ -1,4 +1,4 @@
-"""Identity API: профіль організації."""
+"""Identity API: organization profile."""
 
 from __future__ import annotations
 
@@ -14,12 +14,12 @@ def fetch_identity_org_raw(
     *,
     access_token: str,
 ) -> Dict[str, Any]:
-    """GET {SPS_IDENTITY_BASE}/identity/orgs/{org_id}/ — профіль організації (JSON)."""
+    """GET {SPS_IDENTITY_BASE}/identity/orgs/{org_id}/ — organization profile (JSON)."""
     from oauth import get_access_token
 
     oid = (org_id or "").strip()
     if not oid:
-        raise ValueError("org_id для Identity API порожній")
+        raise ValueError("org_id for Identity API is empty")
 
     token = access_token or get_access_token()
     enc = quote(oid, safe="")
@@ -36,12 +36,12 @@ def fetch_identity_org_raw(
         raise RuntimeError(f"Identity org API {r.status_code}: {r.text[:2000]}")
     data = r.json()
     if not isinstance(data, dict):
-        raise RuntimeError("Identity org API: очікувався JSON-об'єкт")
+        raise RuntimeError("Identity org API: expected JSON object")
     return data
 
 
 def parse_org_name_from_identity_payload(payload: Dict[str, Any]) -> Optional[str]:
-    """Назва організації — поле organization_name у відповіді Identity API."""
+    """Organization name — organization_name field in Identity API response."""
     v = payload.get("organization_name")
     if v is None:
         return None
@@ -54,7 +54,7 @@ def fetch_org_name_from_identity(
     *,
     access_token: str,
 ) -> Optional[str]:
-    """Ім'я організації з Identity; при помилці — None (packages/DRE логіка не ламається)."""
+    """Organization name from Identity; on error — None (packages/DRE flow continues)."""
     try:
         raw = fetch_identity_org_raw(org_id, access_token=access_token)
         return parse_org_name_from_identity_payload(raw)

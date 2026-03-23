@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -85,13 +85,10 @@
   </style>
 </head>
 <body>
-  <p class="meta"><a href="{% url 'packages-html' %}">← Packages</a></p>
-
   {% if page_error %}
-    <div class="error"><strong>Помилка:</strong> {{ page_error }}</div>
+    <div class="error"><strong>Error:</strong> {{ page_error }}</div>
   {% else %}
-    <h1>{% if company_name %}{{ company_name }}{% else %}<span class="mono">{{ dre_company_id }}</span>{% endif %}</h1>
-    <p class="sub">Partnerships (Document rules) · DRE company id: <span class="mono">{{ dre_company_id }}</span></p>
+    <h1>Partnerships & Document rules</h1>
 
     <form method="get" action="/partnerships/" class="dre-refresh-form">
       <label class="dre-label" for="dre_id_detail">DRE company id</label>
@@ -100,7 +97,7 @@
       <button type="submit" class="btn-action">Show Partnerships/Document rules</button>
     </form>
 
-    <p class="meta"><strong>Partnerships</strong> ({{ partnerships|length }}) — <strong>+</strong> завантажує Document rules (спочатку згорнуті). <strong>ⓘ</strong> — дані partnership зі списку, без додаткового запиту.</p>
+    <p class="meta"><strong>Partnerships:</strong> ({{ partnerships|length }})</p>
     {% if partnerships_error %}
       <p class="partnerships-err"><strong>DRE partnerships:</strong> {{ partnerships_error }}</p>
     {% endif %}
@@ -113,14 +110,14 @@
                 <summary class="mono">{{ p.id }} — {{ p.sender_name|default:"—" }} → {{ p.receiver_name|default:"—" }} — {{ p.document_name|default:"—" }}</summary>
                 <div class="pship-rules" id="rules-{{ p.id }}" data-state="empty"></div>
               </details>
-              <button type="button" class="btn-info" data-pid="{{ p.id }}" title="Коротко про partnership" aria-label="Інформація про partnership" aria-expanded="false">ⓘ</button>
+              <button type="button" class="btn-info" data-pid="{{ p.id }}" title="Partnership summary" aria-label="Partnership information" aria-expanded="false">ⓘ</button>
             </div>
             <div class="info-popover" id="pop-{{ p.id }}" hidden role="dialog" aria-label="Partnership"></div>
           </div>
         {% endfor %}
       </div>
     {% elif not partnerships_error %}
-      <p class="meta">Порожній список partnerships.</p>
+      <p class="meta">No partnerships.</p>
     {% endif %}
   {% endif %}
 
@@ -238,7 +235,7 @@
         var box = pid && document.getElementById('rules-' + pid);
         if (!box || box.getAttribute('data-state') === 'ready') return;
         box.setAttribute('data-state', 'loading');
-        box.textContent = 'Завантаження…';
+        box.textContent = 'Loading…';
         ensureDetail(pid)
           .then(function (d) {
             box.setAttribute('data-state', 'ready');
@@ -246,7 +243,7 @@
           })
           .catch(function (e) {
             box.setAttribute('data-state', 'error');
-            box.innerHTML = '<p class="partnerships-err"><strong>Помилка:</strong> ' + esc(e.message) + '</p>';
+            box.innerHTML = '<p class="partnerships-err"><strong>Error:</strong> ' + esc(e.message) + '</p>';
           });
       });
     });
@@ -268,13 +265,13 @@
           pop.innerHTML = '<h4>Partnership</h4>' + renderPartnershipOnly(boot);
           return;
         }
-        pop.innerHTML = '<p class="partnerships-err">Завантаження…</p>';
+        pop.innerHTML = '<p class="partnerships-err">Loading…</p>';
         ensureDetail(pid)
           .then(function (d) {
             pop.innerHTML = '<h4>Partnership</h4>' + renderPartnershipOnly(d);
           })
           .catch(function (err) {
-            pop.innerHTML = '<p class="partnerships-err"><strong>Помилка:</strong> ' + esc(err.message) + '</p>';
+            pop.innerHTML = '<p class="partnerships-err"><strong>Error:</strong> ' + esc(err.message) + '</p>';
           });
       });
     });

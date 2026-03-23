@@ -1,7 +1,7 @@
 """
-Збереження нод дерева дизайну з прилінкованими Document rules.
+Persisted design tree nodes with linked Document rules.
 
-Три рівні нормалізації: зріз дизайну (контекст org + DRE + artifact) → нода (шлях у дереві) → зв’язок правила (rule_id + path_fields).
+Three levels: design snapshot (org + DRE + artifact context) → node (path in tree) → rule link (rule_id + path_fields).
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ from django.db import models
 
 class DesignTreeRuleSnapshot(models.Model):
     """
-    Один збережений зріз на комбінацію org + DRE company + artifact (дизайн).
-    Оновлення (Add/Update) перезаписує дочірні ноди та правила в транзакції.
+    One saved snapshot per org + DRE company + artifact (design).
+    Add/Update replaces child nodes and rules in a transaction.
     """
 
     org_id = models.CharField(max_length=128, db_index=True)
@@ -37,7 +37,7 @@ class DesignTreeRuleSnapshot(models.Model):
 
 
 class SnapshotNode(models.Model):
-    """Нода дерева, на якій є хоча б одне прилінковане правило."""
+    """Tree node with at least one linked rule."""
 
     snapshot = models.ForeignKey(
         DesignTreeRuleSnapshot,
@@ -47,10 +47,10 @@ class SnapshotNode(models.Model):
     path_key = models.CharField(
         max_length=64,
         db_index=True,
-        help_text="SHA-256 hex від канонічного JSON шляху (сегменти від кореня).",
+        help_text="SHA-256 hex of canonical JSON path (segments from root).",
     )
     path_segments = models.TextField(
-        help_text="JSON-масив імен вузлів від кореня до цієї ноди (TextField для сумісності з SQLite у Django 3.2).",
+        help_text="JSON array of node names from root to this node (TextField for SQLite compatibility in Django 3.2).",
     )
     node_name = models.CharField(max_length=512)
     level = models.PositiveSmallIntegerField(default=0)
@@ -71,7 +71,7 @@ class SnapshotNode(models.Model):
 
 
 class SnapshotNodeRule(models.Model):
-    """Одне правило на ноді (унікальне по rule_id у межах ноди)."""
+    """One rule per node (unique by rule_id within node)."""
 
     node = models.ForeignKey(
         SnapshotNode,
@@ -82,7 +82,7 @@ class SnapshotNodeRule(models.Model):
     rule_name = models.CharField(max_length=512, blank=True)
     path_fields = models.TextField(
         default="[]",
-        help_text="JSON-масив полів шляху (criteria, fieldToModify, …).",
+        help_text="JSON array of path fields (criteria, fieldToModify, …).",
     )
 
     class Meta:

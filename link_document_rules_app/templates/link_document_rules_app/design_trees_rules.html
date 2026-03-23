@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -146,28 +146,17 @@
   </style>
 </head>
 <body>
-  <h1>Designs structure (with linked Document rules)</h1>
-  <p class="meta">
-    <a href="{% url 'packages-html' %}">← packages</a>
-    · org <span class="label">{{ org_id }}</span>
-    {% if org_name %}· <span class="label">{{ org_name }}</span>{% endif %}
-    · Document rules company id <span class="label">{{ dre_company_id }}</span>
+  <h1>Designs structure (with linked Document rules)
     {% if not page_error %}
-    <a class="btn-export-xlsx" href="{% url 'design-trees-rules-report' %}?org_id={{ org_id|urlencode }}&amp;dre_company_id={{ dre_company_id|urlencode }}">Завантажити Excel</a>
+    <a class="btn-export-xlsx" href="{% url 'design-trees-rules-report' %}?org_id={{ org_id|urlencode }}&amp;dre_company_id={{ dre_company_id|urlencode }}">Download Excel</a>
     {% endif %}
-  </p>
-  {% if not page_error %}
-  <p class="report-hint">
-    API: <span class="label">GET {% url 'design-trees-rules-report' %}?org_id=…&amp;org_id=…&amp;dre_company_id=…&amp;dre_company_id=…</span> (окремий параметр на кожне id; без org_ids / dre_company_ids)
-    — кілька компаній; додайте <span class="label">format=json</span> для JSON.
-  </p>
-  {% endif %}
+  </h1>
 
   {% if page_error %}
-    <div class="error"><strong>Помилка:</strong> {{ page_error }}</div>
+    <div class="error"><strong>Error:</strong> {{ page_error }}</div>
   {% else %}
     {% if partnerships_load_error %}
-      <p class="warn"><strong>Partnerships:</strong> {{ partnerships_load_error }} (правила могли не завантажитися повністю)</p>
+      <p class="warn"><strong>Partnerships:</strong> {{ partnerships_load_error }} (rules may not have loaded fully)</p>
     {% endif %}
 
     {{ trees_page_json|json_script:"design-trees-with-rules-data" }}
@@ -240,7 +229,7 @@
   if (!mount || !raw) return;
   let blocks;
   try { blocks = JSON.parse(raw.textContent); } catch (e) {
-    mount.textContent = 'Некоректний JSON.';
+    mount.textContent = 'Invalid JSON.';
     return;
   }
 
@@ -368,12 +357,12 @@
     return 'Total (with nested): ' + n + ' DR';
   }
 
-  /** Підпис у рядку дизайну (summary пакета). */
+  /** Label in design row (package summary). */
   function formatDesignPkgTotal(n) {
     return 'Total: ' + n + ' DR';
   }
 
-  /** _localDrCount, _uniqueDrCount, _hasDescendantDr (DR лише у нащадках, будь-яка глибина). */
+  /** _localDrCount, _uniqueDrCount, _hasDescendantDr (DR only in descendants, any depth). */
   function annotateUniqueDrCounts(node) {
     const localIds = new Set();
     (node.dre_rules || []).forEach(function (br) {
@@ -447,7 +436,7 @@
     cnt.className = 'node-rule-count';
     if (!hasRules && hasDescendantDr && node.level !== 0) {
       cnt.textContent = ' · Total (with nested): ' + subtreeRuleCount + ' DR';
-      cnt.title = 'Унікальні Document rules (за id) у вкладених нодах';
+      cnt.title = 'Unique Document rules (by id) in nested nodes';
       cnt.classList.add('dr-total-nested-muted');
     }
 
@@ -463,7 +452,7 @@
       const structTotal = document.createElement('span');
       structTotal.className = 'dr-total-nested-muted structure-root-total';
       structTotal.textContent = ' · ' + formatTotalWithNested(subtreeRuleCount);
-      structTotal.title = 'Унікальні Document rules (за id) у всій структурі (з вкладеними нодами)';
+      structTotal.title = 'Unique Document rules (by id) in the whole structure (including nested nodes)';
       head.appendChild(structTotal);
     }
 
@@ -487,7 +476,7 @@
       dreBtn.setAttribute('aria-expanded', 'false');
       dreBtn.setAttribute(
         'aria-label',
-        'Показати або сховати Document rules: ' + localRuleCount + ' на цій ноді, ' + subtreeRuleCount + ' з урахуванням вкладених'
+        'Show or hide Document rules: ' + localRuleCount + ' on this node, ' + subtreeRuleCount + ' including nested'
       );
       dreBtn.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -500,7 +489,7 @@
         const dreTotal = document.createElement('span');
         dreTotal.className = 'node-dre-total dr-total-nested-muted';
         dreTotal.textContent = 'Total (with nested): ' + subtreeRuleCount + ' DR';
-        dreTotal.title = 'Унікальні Document rules (за id) у цій ноді та всіх вкладених';
+        dreTotal.title = 'Unique Document rules (by id) on this node and all nested';
         head.appendChild(dreTotal);
       }
     }
@@ -557,7 +546,7 @@
       function setPersisted(on) {
         badge.textContent = on ? '\u2713' : '';
         badge.classList.toggle('pkg-persist-badge--on', on);
-        badge.title = on ? 'Збережено в БД' : '';
+        badge.title = on ? 'Saved in DB' : '';
         btnRm.disabled = !on;
       }
 
@@ -597,7 +586,7 @@
           }
         }).catch(function () {
           btnAdd.disabled = !canSave;
-          alert('Мережева помилка');
+          alert('Network error');
         });
       });
 
@@ -631,7 +620,7 @@
           btnRm.disabled = !block.persisted_in_db;
         }).catch(function () {
           btnRm.disabled = !block.persisted_in_db;
-          alert('Мережева помилка');
+          alert('Network error');
         });
       });
 
@@ -650,13 +639,13 @@
     } else if (block.root) {
       const tw = document.createElement('div');
       tw.className = 'tree-wrap';
-      tw.setAttribute('aria-label', 'Дерево ' + (block.artifact_name || ''));
+      tw.setAttribute('aria-label', 'Tree ' + (block.artifact_name || ''));
       tw.appendChild(build(block.root).el);
       det.appendChild(tw);
     } else {
       const pe = document.createElement('p');
       pe.className = 'pkg-err';
-      pe.textContent = 'Немає даних дерева.';
+      pe.textContent = 'No tree data.';
       det.appendChild(pe);
     }
     mount.appendChild(det);

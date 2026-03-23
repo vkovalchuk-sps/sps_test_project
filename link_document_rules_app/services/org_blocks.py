@@ -1,4 +1,4 @@
-"""Збірка блоків org (packages + DRE + partnerships), multi-org, парсинг query."""
+"""Build org blocks (packages + DRE + partnerships), multi-org, query parsing."""
 
 from __future__ import annotations
 
@@ -26,52 +26,53 @@ def dedupe_preserve_order(ids: List[str]) -> List[str]:
 
 def report_rules_get_query_error(get: Any) -> Optional[str]:
     """
-    Звіт /api/design/trees/rules/report/: лише повторювані org_id та dre_company_id
-    (без org_ids / dre_company_ids і без кількох id через кому в одному значенні).
+    GET /api/design/trees/rules/report/ and GET /api/design/trees/rules/: only repeated
+    org_id and dre_company_id (no org_ids / dre_company_ids and no multiple ids in one
+    comma-separated value).
     """
     if (get.get("org_ids") or "").strip():
         return (
-            "Параметр org_ids не підтримується; використовуйте кілька org_id=… "
-            "з окремим значенням у кожному."
+            "Parameter org_ids is not supported; use multiple org_id=… "
+            "with a separate value each time."
         )
     if (get.get("dre_company_ids") or "").strip():
         return (
-            "Параметр dre_company_ids не підтримується; використовуйте кілька "
-            "dre_company_id=… з окремим значенням у кожному."
+            "Parameter dre_company_ids is not supported; use multiple "
+            "dre_company_id=… with a separate value each time."
         )
     for x in get.getlist("org_id"):
         s = str(x).strip() if x is not None else ""
         if s and "," in s:
             return (
-                "У кожному org_id має бути одне значення без коми; використовуйте "
-                "кілька параметрів org_id=…"
+                "Each org_id must be a single value without commas; use "
+                "multiple org_id=… parameters."
             )
     for x in get.getlist("dre_company_id"):
         s = str(x).strip() if x is not None else ""
         if s and "," in s:
             return (
-                "У кожному dre_company_id має бути одне значення без коми; використовуйте "
-                "кілька параметрів dre_company_id=…"
+                "Each dre_company_id must be a single value without commas; use "
+                "multiple dre_company_id=… parameters."
             )
     return None
 
 
 def parse_report_org_ids_from_get(get: Any) -> List[str]:
-    """Лише повторюваний org_id= (без org_ids); дедуплікація; інакше SPS_ORG_ID з .env."""
+    """Only repeated org_id= (no org_ids); dedupe; else DEFAULT_ORG_ID from .env."""
     ids: List[str] = []
     for x in get.getlist("org_id"):
         if x and str(x).strip():
             ids.append(str(x).strip())
     ids = dedupe_preserve_order(ids)
     if not ids:
-        default = (settings.SPS_ORG_ID or "").strip()
+        default = (settings.DEFAULT_ORG_ID or "").strip()
         if default:
             ids = [default]
     return ids
 
 
 def parse_report_dre_company_ids_from_get(get: Any) -> List[str]:
-    """Лише повторюваний dre_company_id= (без dre_company_ids); порядок зберігається."""
+    """Only repeated dre_company_id= (no dre_company_ids); order preserved."""
     out: List[str] = []
     for x in get.getlist("dre_company_id"):
         if x is None:
@@ -84,7 +85,7 @@ def parse_report_dre_company_ids_from_get(get: Any) -> List[str]:
 
 def parse_org_ids_from_query_params(query_params) -> List[str]:
     """
-    DRF Request.query_params: кілька ?org_id=a&org_id=b або ?org_ids=a,b,c
+    DRF Request.query_params: multiple ?org_id=a&org_id=b or ?org_ids=a,b,c
     """
     ids: List[str] = []
     for x in query_params.getlist("org_id"):
@@ -98,14 +99,14 @@ def parse_org_ids_from_query_params(query_params) -> List[str]:
                 ids.append(p)
     ids = dedupe_preserve_order(ids)
     if not ids:
-        default = (settings.SPS_ORG_ID or "").strip()
+        default = (settings.DEFAULT_ORG_ID or "").strip()
         if default:
             ids = [default]
     return ids
 
 
 def parse_org_ids_from_get(get) -> List[str]:
-    """Django request.GET (HTML-форма)."""
+    """Django request.GET (HTML form)."""
     ids: List[str] = []
     for x in get.getlist("org_id"):
         if x and str(x).strip():
@@ -118,7 +119,7 @@ def parse_org_ids_from_get(get) -> List[str]:
                 ids.append(p)
     ids = dedupe_preserve_order(ids)
     if not ids:
-        default = (settings.SPS_ORG_ID or "").strip()
+        default = (settings.DEFAULT_ORG_ID or "").strip()
         if default:
             ids = [default]
     return ids
@@ -132,10 +133,10 @@ def fetch_single_org_block(
     load_partnerships: bool = True,
 ) -> Dict[str, Any]:
     """
-    Один SPS org_id: packages + DRE company; за load_partnerships — ще partnerships.
+    One SPS org_id: packages + DRE company; if load_partnerships — also partnerships.
 
-    partnerships_dre_company_id — override для запиту partnerships (лише якщо load_partnerships).
-    У відповіді partnerships_dre_company_id — id для поля вводу (при load_partnerships=False лише авто з orgName).
+    partnerships_dre_company_id — override for partnerships request (only if load_partnerships).
+    Response partnerships_dre_company_id — id for input field (if load_partnerships=False only auto from orgName).
     """
     oid = (org_id or "").strip()
     if not oid:
@@ -150,7 +151,7 @@ def fetch_single_org_block(
             "partnerships_error": None,
             "partnerships_company_name": None,
             "paging": None,
-            "error": "org_id порожній",
+            "error": "org_id is empty",
         }
     org_name = fetch_org_name_from_identity(oid, access_token=access_token)
     try:
@@ -222,9 +223,9 @@ def fetch_multi_companies(
     partnerships_dre_overrides: Optional[Dict[str, Optional[str]]] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Один access token на всі запити; org-и обробляються паралельно (ThreadPoolExecutor).
-    load_partnerships=False — не викликати DRE partnerships (для головної HTML).
-    partnerships_dre_overrides — лише при load_partnerships=True: override DRE id на org.
+    One access token for all requests; orgs processed in parallel (ThreadPoolExecutor).
+    load_partnerships=False — do not call DRE partnerships (main HTML).
+    partnerships_dre_overrides — only when load_partnerships=True: override DRE id per org.
     """
     from oauth import get_access_token
 
@@ -245,10 +246,10 @@ def fetch_multi_companies(
 
 
 def fetch_summarized(org_id: Optional[str] = None) -> Dict[str, Any]:
-    """Один org: designs з packages + orgName з Identity + paging."""
+    """One org: designs from packages + orgName from Identity + paging."""
     from oauth import get_access_token
 
-    oid = (org_id or settings.SPS_ORG_ID or "").strip()
+    oid = (org_id or settings.DEFAULT_ORG_ID or "").strip()
     token = get_access_token()
     org_name = fetch_org_name_from_identity(oid, access_token=token)
     raw = fetch_packages_raw(org_id=oid, access_token=token)

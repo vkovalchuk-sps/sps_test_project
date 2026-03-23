@@ -9,40 +9,45 @@ import requests
 from django.conf import settings
 
 from .constants import API_BASE
+from .paging import collection_page_limit, fetch_all_collection_pages
 
 
 def fetch_packages_raw(
     org_id: Optional[str] = None,
     *,
     access_token: Optional[str] = None,
+    page_limit: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Повна JSON-відповідь packages (OAuth через пакет oauth)."""
+    """
+    All packages (designs) pages: limit/offset or paging.next.url.
+    page_limit — page size (default SPS_COLLECTION_PAGE_LIMIT or 100).
+    """
     from oauth import get_access_token
 
-    oid = (org_id or settings.SPS_ORG_ID or "").strip()
+    oid = (org_id or settings.DEFAULT_ORG_ID or "").strip()
     if not oid:
-        raise ValueError("SPS_ORG_ID порожній: задайте у .env або query org_id / org_ids")
+        raise ValueError(
+            "DEFAULT_ORG_ID is empty: set in .env or pass org_id / org_ids in query"
+        )
 
     token = access_token or get_access_token()
     url = f"{API_BASE}/orgs/{oid}/packages/"
-    r = requests.get(
+    plim = page_limit if page_limit is not None else collection_page_limit()
+    return fetch_all_collection_pages(
         url,
         headers={
             "Accept": "application/json",
             "Authorization": f"Bearer {token}",
         },
-        params={"artifactType": "designs", "deleted": "false"},
-        timeout=120,
+        base_params={"artifactType": "designs", "deleted": "false"},
+        page_limit=plim,
     )
-    if not r.ok:
-        raise RuntimeError(f"SPS API {r.status_code}: {r.text[:2000]}")
-    return r.json()
 
 
 def extract_prod_viewed_schema_from_sps_view(unit: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
-    manifest.files[]: перший файл з fileType == sps-view → viewedSchema
-    (document, format, version, orgId, orgName для відображення як prod).
+    manifest.files[]: first file with fileType == sps-view → viewedSchema
+    (document, format, version, orgId, orgName for prod display).
     """
     manifest = unit.get("manifest") if isinstance(unit.get("manifest"), dict) else {}
     for f in manifest.get("files") or []:
@@ -66,9 +71,9 @@ def extract_prod_viewed_schema_from_sps_view(unit: Dict[str, Any]) -> Optional[D
 
 def summarize_designs_from_payload(org_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Список designs з відповіді Transformation Designer packages.
-    Кожен елемент: artifact_name, prod_viewed_schema (з sps-view viewedSchema або None).
-    orgName сюди не входить — береться з Identity API окремо.
+    List of designs from Transformation Designer packages response.
+    Each item: artifact_name, prod_viewed_schema (from sps-view viewedSchema or None).
+    orgName is not included here — fetched from Identity API separately.
     """
     designs: List[Dict[str, Any]] = []
     for unit in payload.get("results") or []:
@@ -102,17 +107,17 @@ def fetch_package_contents_raw(
 ) -> Dict[str, Any]:
     """
     GET …/orgs/{orgId}/packages/{packageName}/contents/?bundle=reportView
-    package_name — artifactName дизайну (URL-кодується як один сегмент шляху).
+    package_name — design artifactName (URL-encoded as one path segment).
     """
     from oauth import get_access_token
 
     oid = (org_id or "").strip()
     if not oid:
-        raise ValueError("org_id порожній")
+        raise ValueError("org_id is empty")
 
     pkg = (package_name or "").strip()
     if not pkg:
-        raise ValueError("package_name порожній")
+        raise ValueError("package_name is empty")
 
     token = access_token or get_access_token()
     enc = quote(pkg, safe="")

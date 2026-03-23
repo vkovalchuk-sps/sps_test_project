@@ -1,4 +1,4 @@
-"""Модель дерева дизайну (sps-view): Design + DesignNode."""
+"""Design tree model (sps-view): Design + DesignNode."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 
 
 class DesignNode:
-    """Вузол дерева дизайну."""
+    """A node in the design tree."""
 
     __slots__ = ("name", "level", "parent", "children", "dre_rules")
 
@@ -35,7 +35,7 @@ class DesignNode:
 
 
 class Design:
-    """Дизайн пакета: кореневий вузол дерева + метадані."""
+    """Package design: root tree node + metadata."""
 
     __slots__ = ("org_id", "package_name", "root")
 
@@ -64,14 +64,14 @@ def _is_item_attribute_node(d: Dict[str, Any]) -> bool:
 
 
 def _should_emit_node(d: Dict[str, Any], *, is_content_root: bool) -> bool:
-    """У дереві лишаємо лише вузли з visible=true; restriction ніколи не додаємо."""
+    """Keep only nodes with visible=true; never add restriction."""
     if _is_item_attribute_node(d):
         return False
     if _is_restriction(d):
         return False
     if d.get("visible") is True:
         return True
-    # корінь content часто без поля visible — показуємо один раз як контейнер
+    # content root often has no visible — show once as container
     if is_content_root and "visible" not in d:
         return True
     return False
@@ -105,8 +105,8 @@ def _expand_dict_to_nodes(
     is_content_root: bool,
 ) -> List[DesignNode]:
     """
-    Будує список нод (0..N): для restriction / ItemAttribute / visible≠true піднімаємо дітей,
-    не створюючи сам вузол (крім кореня content без поля visible).
+    Build 0..N nodes: for restriction / ItemAttribute / visible≠true hoist children
+    without creating the node (except content root without visible).
     """
     if _should_emit_node(d, is_content_root=is_content_root):
         node = DesignNode(_label_for_dict(d), level, parent)
@@ -167,9 +167,9 @@ def pick_sps_view_unit(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def content_dict_from_sps_view_unit(unit: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Витягує корінь дерева з юніта sps-view.
-    Очікується поле content (GET …/contents/?bundle=reportView).
-    Якщо немає — пробуємо structureMapping (як у manifest пакетів).
+    Extract tree root from sps-view unit.
+    Expects content field (GET …/contents/?bundle=reportView).
+    If missing, try structureMapping (as in package manifest).
     """
     c = unit.get("content")
     if isinstance(c, dict):
@@ -178,7 +178,7 @@ def content_dict_from_sps_view_unit(unit: Dict[str, Any]) -> Dict[str, Any]:
     if isinstance(sm, list) and sm:
         return {"name": "(sps-view)", "children": sm}
     raise ValueError(
-        "Юніт sps-view не містить поля content і порожній structureMapping"
+        "sps-view unit has no content field and empty structureMapping"
     )
 
 
@@ -187,7 +187,7 @@ def build_design_from_contents_payload(
 ) -> Design:
     unit = pick_sps_view_unit(payload)
     if unit is None:
-        raise ValueError('У results немає запису з fileType == "sps-view"')
+        raise ValueError('No results entry with fileType == "sps-view"')
     root_dict = content_dict_from_sps_view_unit(unit)
     root = _build_root_node(root_dict)
     return Design(org_id, package_name, root)

@@ -1,4 +1,4 @@
-"""Паралельне виконання HTTP-задач (ThreadPoolExecutor)."""
+"""Parallel HTTP work (ThreadPoolExecutor)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def map_parallel_ordered(
     *,
     max_workers: Optional[int] = None,
 ) -> List[Any]:
-    """Виконати func(item) у ThreadPoolExecutor; результати в тому ж порядку, що items."""
+    """Run func(item) in ThreadPoolExecutor; results in same order as items."""
     if not items:
         return []
     n = len(items)

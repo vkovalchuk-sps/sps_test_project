@@ -1,7 +1,7 @@
 """
-Лише Authorization Code flow — JSON токенів у stdout.
+Authorization Code flow only — JSON tokens on stdout.
 
-Запуск з кореня проєкту: python -m oauth.authorize_local
+Run from project root: python -m oauth.authorize_local
 """
 
 from __future__ import annotations
@@ -18,12 +18,12 @@ def main() -> None:
     refresh = tokens.get("refresh_token")
     if refresh:
         sys.stderr.write(
-            "\nДодайте у .env або використайте OAUTH_TOKEN_PATH:\n"
+            "\nAdd to .env or use OAUTH_TOKEN_PATH:\n"
             "OAUTH_REFRESH_TOKEN=" + str(refresh) + "\n"
         )
     else:
         sys.stderr.write(
-            "\nrefresh_token відсутній — перевірте scope offline_access у Application.\n"
+            "\nrefresh_token missing — check offline_access scope on the Application.\n"
         )
 
 

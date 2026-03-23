@@ -1,4 +1,4 @@
-"""Базові URL зовнішніх API."""
+"""Base URLs for external APIs."""
 
 API_BASE = (
     "https://integration.api.sps-internal.com/trading-partner/transformation-designer/v2"

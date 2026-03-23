@@ -1,7 +1,7 @@
 """
-Клієнт SPS Transformation Designer + нормалізація полів з results.
+SPS Transformation Designer client + field normalization from results.
 
-Підмодулі: design_tree, dre_rule_attach, constants, parallel, identity, transformation_designer, dre, org_blocks, build_design_trees, db_operations, excel_report.
+Submodules: design_tree, dre_rule_attach, constants, parallel, identity, transformation_designer, dre, org_blocks, build_design_trees, db_operations, excel_report, paging.
 """
 
 from __future__ import annotations

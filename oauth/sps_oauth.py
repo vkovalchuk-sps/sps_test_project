@@ -1,17 +1,17 @@
 """
-Спільна OAuth 2.0 логіка: refresh, client_credentials, authorization code (локальний callback).
+Shared OAuth 2.0 logic: refresh, client_credentials, authorization code (local callback).
 
-OAUTH_AUTO_AUTHORIZE (за замовчуванням увімкнено): якщо немає / не валідний refresh — локальний callback + логін.
-Вимкнути інтерактив повністю: OAUTH_AUTO_AUTHORIZE=0 (потрібен валідний OAUTH_REFRESH_TOKEN або OAUTH_ACCESS_TOKEN).
+OAUTH_AUTO_AUTHORIZE (default on): if no / invalid refresh — local callback + login.
+Disable interactive entirely: OAUTH_AUTO_AUTHORIZE=0 (need valid OAUTH_REFRESH_TOKEN or OAUTH_ACCESS_TOKEN).
 
-OAUTH_OPEN_BROWSER: за замовчуванням 1 — відкрити URL логіну автоматично; 0 — лише друк URL у консолі.
+OAUTH_OPEN_BROWSER: default 1 — open login URL automatically; 0 — print URL only.
 
-OAUTH_BROWSER_BACKGROUND: за замовчуванням 0 — звичайне вікно логіну (видно форму). 1 — фон/мінімізація
-(на Windows форма може сховатись у панелі завдань — тоді здається, що «нічого не відбувається»).
+OAUTH_BROWSER_BACKGROUND: default 0 — normal login window (form visible). 1 — background/minimize
+(on Windows the form may hide in the taskbar so it looks like “nothing happens”).
 
-Сторінка callback намагається закрити вкладку / перейти на about:blank (обмеження браузера можуть залишити вкладку).
+Callback page tries to close the tab / navigate to about:blank (browser limits may leave the tab).
 
-Після друку URL скрипт чекає GET на redirect_uri. OAUTH_CALLBACK_TIMEOUT — секунди (за замовч. 600).
+After printing URL the script waits for GET on redirect_uri. OAUTH_CALLBACK_TIMEOUT — seconds (default 600).
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ load_dotenv(os.path.join(_PROJECT_ROOT, ".env"))
 
 
 def _ensure_stdio_utf8() -> None:
-    """Windows / VS Code Code Runner: кирилиця в консолі замість рядків \\uXXXX."""
+    """Windows / VS Code Code Runner: Cyrillic in console instead of \\uXXXX escapes."""
     if sys.platform != "win32":
         return
     for name in ("stdout", "stderr"):
@@ -58,7 +58,7 @@ DEFAULT_AUTHORIZE_URL = "https://auth.test.spsapps.net/authorize"
 DEFAULT_TOKEN_URL = "https://auth.test.spsapps.net/oauth/token"
 DEFAULT_REDIRECT_URI = "http://127.0.0.1:8765/callback"
 
-# Після успішного redirect — спроба прибрати вкладку (не в усіх браузерах спрацьовує window.close).
+# After successful redirect — try to close tab (window.close not always honored).
 _OAUTH_CALLBACK_HTML = """<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>OAuth</title></head><body>
 <script>
@@ -72,7 +72,7 @@ _OAUTH_CALLBACK_HTML = """<!DOCTYPE html>
   }, 400);
 })();
 </script>
-<p>Авторизацію завершено. Вкладку буде закрито або спорожнено автоматично; інакше закрийте вручну.</p>
+<p>Authorization complete. The tab will close or clear automatically; otherwise close it manually.</p>
 </body></html>
 """
 
@@ -105,7 +105,7 @@ def _truthy_browser_background() -> bool:
 
 
 def _open_auth_url(url: str) -> None:
-    """Відкрити URL логіну; у фоні — без активації вікна (де підтримується ОС)."""
+    """Open login URL; in background mode — without activating window (OS-dependent)."""
     if not _truthy_browser_background():
         webbrowser.open(url)
         return
@@ -135,7 +135,7 @@ def _open_auth_url(url: str) -> None:
 
 
 def _bind_address_for_loopback_callback(parsed_host: str) -> str:
-    """0.0.0.0 приймає і 127.0.0.1, і localhost (уникаємо випадку, коли браузер йде на інший loopback)."""
+    """0.0.0.0 accepts both 127.0.0.1 and localhost (avoids browser hitting different loopback)."""
     if parsed_host in ("127.0.0.1", "localhost"):
         return "0.0.0.0"
     return parsed_host
@@ -148,8 +148,8 @@ def _check_tcp_port_free(bind_host: str, port: int) -> None:
         probe.bind((bind_host, port))
     except OSError as e:
         raise RuntimeError(
-            f"Порт {port} зайнятий або недоступний ({bind_host}): {e}. "
-            f"Закрийте інший процес на цьому порту або змініть OAUTH_REDIRECT_URI (інший порт)."
+            f"Port {port} in use or unavailable ({bind_host}): {e}. "
+            f"Close the other process on this port or change OAUTH_REDIRECT_URI (different port)."
         ) from e
     finally:
         probe.close()
@@ -169,8 +169,8 @@ def _parse_redirect(redirect_uri: str) -> Tuple[str, int, str]:
     u = urlparse(raw)
     if u.scheme not in ("http", "https"):
         raise ValueError(
-            "OAUTH_REDIRECT_URI має починатися з http:// або https:// "
-            f"(scheme={u.scheme!r}, значення={raw!r})"
+            "OAUTH_REDIRECT_URI must start with http:// or https:// "
+            f"(scheme={u.scheme!r}, value={raw!r})"
         )
     host = u.hostname or "127.0.0.1"
     port = u.port
@@ -232,7 +232,7 @@ def exchange_authorization_code(
 
 
 def run_authorization_code_flow() -> Dict[str, Any]:
-    """Локальний HTTP callback + обмін code на токени. Повертає повну відповідь token endpoint."""
+    """Local HTTP callback + exchange code for tokens. Returns full token endpoint response."""
     client_id = os.environ["OAUTH_CLIENT_ID"].strip()
     client_secret = os.environ["OAUTH_CLIENT_SECRET"].strip()
     redirect_uri = (os.environ.get("OAUTH_REDIRECT_URI") or DEFAULT_REDIRECT_URI).strip()
@@ -247,7 +247,7 @@ def run_authorization_code_flow() -> Dict[str, Any]:
     bind_host = _bind_address_for_loopback_callback(host)
     if host not in ("127.0.0.1", "localhost"):
         sys.stderr.write(
-            "Увага: callback не на localhost — сервер має бути доступний з інтернету.\n"
+            "Warning: callback is not on localhost — server must be reachable from the internet.\n"
         )
 
     _check_tcp_port_free(bind_host, port)
@@ -288,15 +288,15 @@ def run_authorization_code_flow() -> Dict[str, Any]:
     )
     if _truthy_open_browser():
         sys.stderr.write(
-            "OAuth: відкриваю логін у браузері"
-            + (" (фон / мінімізовано)" if _truthy_browser_background() else "")
+            "OAuth: opening login in browser"
+            + (" (background / minimized)" if _truthy_browser_background() else "")
             + ". URL:\n"
             + auth_url
             + "\n"
         )
     else:
         sys.stderr.write(
-            "OAuth: відкрийте в браузері вручну (OAUTH_OPEN_BROWSER=0). URL:\n" + auth_url + "\n"
+            "OAuth: open in browser manually (OAUTH_OPEN_BROWSER=0). URL:\n" + auth_url + "\n"
         )
     timeout_sec = float((os.environ.get("OAUTH_CALLBACK_TIMEOUT") or "600").strip())
     deadline = time.monotonic() + timeout_sec
@@ -306,18 +306,18 @@ def run_authorization_code_flow() -> Dict[str, Any]:
         if _truthy_open_browser():
             _open_auth_url(auth_url)
         sys.stderr.write(
-            "OAuth: далі зробіть так:\n"
-            "  1) Якщо увімкнено OAUTH_BROWSER_BACKGROUND=1 — розгорніть вікно браузера з панелі завдань.\n"
-            "  2) На сторінці auth.test.spsapps.net увійдіть (логін SSO/форма) і дозвольте доступ.\n"
-            "  3) Після успіху адреса має стати "
+            "OAuth: next steps:\n"
+            "  1) If OAUTH_BROWSER_BACKGROUND=1 — restore the browser window from the taskbar.\n"
+            "  2) On auth.test.spsapps.net sign in (SSO/form) and allow access.\n"
+            "  3) On success the address should become "
             + redirect_uri
-            + " (або помилка IdP у тій же вкладці).\n"
-            "  4) Якщо бачите redirect_uri mismatch — у Auth0 додайте точний Allowed Callback URL як у .env.\n"
+            + " (or IdP error in the same tab).\n"
+            "  4) If you see redirect_uri mismatch — add the exact Allowed Callback URL in Auth0 as in .env.\n"
         )
         sys.stderr.write(
-            "OAuth: очікую GET на "
+            "OAuth: waiting for GET on "
             + redirect_uri
-            + f"\n  (слухаю *:{port}, таймаут {int(timeout_sec)} с; firewall не блокуйте Python на цьому порту).\n"
+            + f"\n  (listening *:{port}, timeout {int(timeout_sec)} s; do not block Python on this port in firewall).\n"
         )
         while time.monotonic() < deadline:
             if result["code"] or result["error"]:
@@ -331,17 +331,17 @@ def run_authorization_code_flow() -> Dict[str, Any]:
 
     if not result["code"] and not result["error"]:
         raise RuntimeError(
-            "OAuth: таймаут очікування callback — не було GET на "
+            "OAuth: callback wait timeout — no GET on "
             + redirect_uri
-            + ". Відкрийте URL авторизації з консолі, завершіть логін; перевірте порт "
+            + ". Open the authorization URL from the console, finish login; check port "
             + str(port)
-            + " і firewall. Збільште OAUTH_CALLBACK_TIMEOUT за потреби."
+            + " and firewall. Increase OAUTH_CALLBACK_TIMEOUT if needed."
         )
 
     if result["error"]:
         raise RuntimeError("OAuth: " + str(result["error"]))
     if result.get("state_ok") != "1" or not result["code"]:
-        raise RuntimeError("OAuth: не отримано authorization code.")
+        raise RuntimeError("OAuth: no authorization code received.")
 
     return exchange_authorization_code(
         token_url, client_id, client_secret, str(result["code"]), redirect_uri
@@ -367,7 +367,7 @@ def _save_refresh_to_token_file(path: str, refresh_token: str) -> None:
         os.makedirs(parent, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
-    sys.stderr.write(f"OAuth: refresh_token збережено у {path}\n")
+    sys.stderr.write(f"OAuth: refresh_token saved to {path}\n")
 
 
 def _resolve_refresh_token() -> str:
@@ -438,27 +438,27 @@ def get_access_token() -> str:
             return _from_payload(resp.json())
         sys.stderr.write(f"Token endpoint (refresh) error {resp.status_code}: {resp.text}\n")
         if _truthy_auto_authorize():
-            sys.stderr.write("OAuth: повторний інтерактивний логін…\n")
+            sys.stderr.write("OAuth: retrying interactive login…\n")
             tokens = run_authorization_code_flow()
             new_r = tokens.get("refresh_token")
             if new_r and token_path:
                 _save_refresh_to_token_file(token_path, str(new_r))
             elif new_r:
                 sys.stderr.write(
-                    "Додайте у .env OAUTH_REFRESH_TOKEN=... або OAUTH_TOKEN_PATH для автозбереження.\n"
+                    "Add OAUTH_REFRESH_TOKEN=... or OAUTH_TOKEN_PATH to .env for auto-save.\n"
                 )
             return _from_payload(tokens)
         resp.raise_for_status()
 
     if _truthy_auto_authorize():
-        sys.stderr.write("OAuth: немає refresh_token — інтерактивний логін…\n")
+        sys.stderr.write("OAuth: no refresh_token — interactive login…\n")
         tokens = run_authorization_code_flow()
         new_r = tokens.get("refresh_token")
         if new_r and token_path:
             _save_refresh_to_token_file(token_path, str(new_r))
         elif new_r:
             sys.stderr.write(
-                "Додайте у .env OAUTH_REFRESH_TOKEN=... або OAUTH_TOKEN_PATH=.oauth_tokens.json\n"
+                "Add OAUTH_REFRESH_TOKEN=... or OAUTH_TOKEN_PATH=.oauth_tokens.json to .env\n"
             )
         return _from_payload(tokens)
 

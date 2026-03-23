@@ -1,5 +1,5 @@
 """
-Звіт по деревах дизайну з прилінкованими Document rules (Excel / JSON).
+Report on design trees with linked Document rules (Excel / JSON).
 """
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ def rows_for_design_block(
                 "direct_rule_ids": "",
                 "subtree_rule_count": 0,
                 "has_direct_dr": False,
-                "notes": "немає дерева",
+                "notes": "no tree",
             }
         ]
     rows: List[Dict[str, Any]] = []
@@ -131,8 +131,8 @@ def build_rows_for_organization(
     rules: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     """
-    Повертає (рядки звіту, partnerships_error або None).
-    rules — якщо вже завантажені (спільний набір для одного dre_company_id).
+    Returns (report rows, partnerships_error or None).
+    rules — if already loaded (shared set for one dre_company_id).
     """
     oid = (org_id or "").strip()
     dre = (dre_company_id or "").strip()
@@ -209,8 +209,8 @@ def build_rows_multi_org_pairs(
     access_token: str,
 ) -> List[Dict[str, Any]]:
     """
-    Пари (org_id, dre_company_id) у заданому порядку.
-    Правила DRE кешуються по dre_company_id, щоб не дублювати HTTP-запити.
+    (org_id, dre_company_id) pairs in given order.
+    DRE rules are cached by dre_company_id to avoid duplicate HTTP calls.
     """
     rules_cache: Dict[str, List[Dict[str, Any]]] = {}
     combined: List[Dict[str, Any]] = []
@@ -234,7 +234,7 @@ def build_rows_multi_org(
     dre_company_id: str,
     access_token: str,
 ) -> List[Dict[str, Any]]:
-    """Кілька org з одним dre_company_id; правила DRE завантажуються один раз на унікальний id."""
+    """Multiple orgs with one dre_company_id; DRE rules load once per unique id."""
     dre = (dre_company_id or "").strip()
     if not org_ids or not dre:
         return []

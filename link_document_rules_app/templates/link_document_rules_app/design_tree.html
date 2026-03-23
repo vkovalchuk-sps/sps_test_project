@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Дерево дизайну (sps-view)</title>
+  <title>Design tree (sps-view)</title>
   <style>
     :root { font-family: system-ui, sans-serif; color: #1a1a1a; }
     body { margin: 2rem; max-width: 1100px; }
@@ -29,12 +29,7 @@
   </style>
 </head>
 <body>
-  <h1>Дерево дизайну (sps-view)</h1>
-  <p class="meta">
-    <a href="{% url 'packages-html' %}">← packages</a>
-    · JSON:
-    <a href="{% url 'design-tree-api' %}?org_id={{ org_id|urlencode }}&amp;package={{ package|urlencode }}">/api/design/tree/</a>
-  </p>
+  <h1>Designs structure</h1>
 
   <form method="get" action="">
     <div>
@@ -42,27 +37,27 @@
       <input type="text" id="org_id" name="org_id" value="{{ org_id }}" autocomplete="off">
     </div>
     <div>
-      <label for="package">package (artifactName дизайну)</label>
+      <label for="package">design (artifact) Name</label>
       <input type="text" id="package" name="package" value="{{ package }}" autocomplete="off">
     </div>
-    <button type="submit">Завантажити дерево</button>
+    <button type="submit">Update design structure</button>
   </form>
 
   {% if error %}
-    <div class="error"><strong>Помилка:</strong> {{ error }}</div>
+    <div class="error"><strong>Error:</strong> {{ error }}</div>
   {% endif %}
 
   {% if tree_obj %}
     <p class="meta"><strong>{{ tree_obj.package_name }}</strong> · org <span class="label">{{ tree_obj.org_id }}</span></p>
     {{ tree_obj.root|json_script:"design-tree-root" }}
-    <div class="tree-wrap" id="tree-root" aria-label="Дерево нод"></div>
+    <div class="tree-wrap" id="tree-root" aria-label="Node tree"></div>
     <script>
 (function () {
   const el = document.getElementById('tree-root');
   const raw = document.getElementById('design-tree-root');
   if (!el || !raw) return;
   let root;
-  try { root = JSON.parse(raw.textContent); } catch (e) { el.textContent = 'Некоректний JSON дерева.'; return; }
+  try { root = JSON.parse(raw.textContent); } catch (e) { el.textContent = 'Invalid tree JSON.'; return; }
 
   function build(node) {
     const wrap = document.createElement('div');

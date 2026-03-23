@@ -8,6 +8,7 @@ from urllib.parse import quote
 import requests
 
 from .constants import DRE_API_BASE
+from .paging import collection_page_limit, fetch_all_collection_pages
 from .parallel import map_parallel_ordered
 
 
@@ -15,35 +16,33 @@ def fetch_dre_companies_by_name(
     name: str,
     *,
     access_token: Optional[str] = None,
-    limit: int = 100,
+    limit: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """GET /dre/v2/companies?name=…&limit=… (той самий Bearer, що й Transformation Designer)."""
+    """GET /dre/v2/companies?name=… — all pages (limit/offset or next.url)."""
     from oauth import get_access_token
 
     q = (name or "").strip()
     if not q:
-        raise ValueError("name для DRE companies порожній")
+        raise ValueError("name for DRE companies is empty")
 
     token = access_token or get_access_token()
     url = f"{DRE_API_BASE}/companies"
-    r = requests.get(
+    plim = limit if limit is not None else collection_page_limit()
+    return fetch_all_collection_pages(
         url,
         headers={
             "Accept": "application/json",
             "Authorization": f"Bearer {token}",
         },
-        params={"name": q, "limit": limit},
-        timeout=120,
+        base_params={"name": q},
+        page_limit=plim,
     )
-    if not r.ok:
-        raise RuntimeError(f"DRE API {r.status_code}: {r.text[:2000]}")
-    return r.json()
 
 
 def match_dre_company_id(payload: Dict[str, Any], hub_name: str) -> Optional[str]:
     """
-    Шукає в payload['results'] перший запис, у якого name збігається з hub_name
-    без урахування регістру; повертає id.
+    Find the first entry in payload['results'] whose name matches hub_name
+    case-insensitively; return id.
     """
     want = hub_name.strip().lower()
     if not want:
@@ -75,7 +74,7 @@ def fetch_dre_partnership_detail_raw(
 
     pid = str(partnership_id or "").strip()
     if not pid:
-        raise ValueError("partnership_id порожній")
+        raise ValueError("partnership_id is empty")
 
     token = access_token or get_access_token()
     enc = quote(pid, safe="")
@@ -119,7 +118,7 @@ def _document_type_block(d: Any) -> Dict[str, Any]:
 
 def normalize_document_rule(rule: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Поля Document Rule (згідно зі специфікацією UI): плюс sender/receiver/documentType з відповіді API.
+    Document Rule fields (per UI spec): plus sender/receiver/documentType from API.
     """
     return {
         "id": rule.get("id"),
@@ -143,7 +142,7 @@ def normalize_document_rule(rule: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def normalize_partnership_detail(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Partnership + нормалізовані Document rules для JSON API / UI."""
+    """Partnership + normalized Document rules for JSON API / UI."""
     rules: List[Dict[str, Any]] = []
     for r in payload.get("rules") or []:
         if isinstance(r, dict):
@@ -187,12 +186,12 @@ def load_all_document_rules_for_dre_company(
     access_token: str,
 ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     """
-    Усі нормалізовані Document rules з усіх partnerships DRE-компанії (дедуп по rule id).
-    Повертає (rules, partnerships_error або None).
+    All normalized Document rules from all DRE company partnerships (dedupe by rule id).
+    Returns (rules, partnerships_error or None).
     """
     cid = (dre_company_id or "").strip()
     if not cid:
-        return [], "dre_company_id порожній"
+        return [], "dre_company_id is empty"
 
     bundle = load_partnerships_for_dre_company(cid, access_token=access_token)
     err_msg: Optional[str] = bundle.get("partnerships_error")
@@ -232,43 +231,40 @@ def fetch_dre_partnerships_raw(
     dre_company_id: str,
     *,
     access_token: Optional[str] = None,
-    limit: int = 100,
+    limit: Optional[int] = None,
     is_sender: bool = True,
     is_receiver: bool = True,
 ) -> Dict[str, Any]:
-    """GET /dre/v2/companies/{id}/partnerships?isSender=&isReceiver=&limit=."""
+    """GET /dre/v2/companies/{id}/partnerships — all pages (limit/offset or next.url)."""
     from oauth import get_access_token
 
     cid = str(dre_company_id or "").strip()
     if not cid:
-        raise ValueError("dre_company_id для partnerships порожній")
+        raise ValueError("dre_company_id for partnerships is empty")
 
     token = access_token or get_access_token()
     enc = quote(cid, safe="")
     url = f"{DRE_API_BASE}/companies/{enc}/partnerships"
-    r = requests.get(
+    plim = limit if limit is not None else collection_page_limit()
+    return fetch_all_collection_pages(
         url,
         headers={
             "Accept": "application/json",
             "Authorization": f"Bearer {token}",
         },
-        params={
+        base_params={
             "isSender": str(is_sender).lower(),
             "isReceiver": str(is_receiver).lower(),
-            "limit": limit,
         },
-        timeout=120,
+        page_limit=plim,
     )
-    if not r.ok:
-        raise RuntimeError(f"DRE partnerships API {r.status_code}: {r.text[:2000]}")
-    return r.json()
 
 
 def company_name_from_partnerships_raw(
     raw: Dict[str, Any], dre_company_id: str
 ) -> Optional[str]:
     """
-    Ім'я компанії з results partnerships: сторона sender/receiver, у якої id збігається з dre_company_id.
+    Company name from partnerships results: sender/receiver side whose id matches dre_company_id.
     """
     cid = str(dre_company_id or "").strip()
     if not cid:
@@ -289,7 +285,7 @@ def company_name_from_partnerships_raw(
 
 
 def summarize_partnership_unit(unit: Dict[str, Any]) -> Dict[str, Any]:
-    """Плоскі поля + sender/receiver/documentType (як у detail API) для рядка списку та UI."""
+    """Flat fields + sender/receiver/documentType (like detail API) for list row and UI."""
     sender = unit.get("sender") if isinstance(unit.get("sender"), dict) else {}
     receiver = unit.get("receiver") if isinstance(unit.get("receiver"), dict) else {}
     doc = unit.get("documentType") if isinstance(unit.get("documentType"), dict) else {}
@@ -312,10 +308,10 @@ def load_partnerships_for_dre_company(
     dre_company_id: Optional[str],
     *,
     access_token: str,
-    limit: int = 100,
+    limit: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    Повертає partnerships, partnerships_error, company_name (з results за id компанії).
+    Returns partnerships, partnerships_error, company_name (from results by company id).
     """
     out: Dict[str, Any] = {
         "partnerships": [],
@@ -349,7 +345,7 @@ def resolve_dre_company_id_for_org_name(
     access_token: Optional[str] = None,
 ) -> Dict[str, Optional[str]]:
     """
-    Повертає dre_company_id та dre_lookup_error (текст помилки або «не знайдено»).
+    Returns dre_company_id and dre_lookup_error (error text or “not found”).
     """
     from oauth import get_access_token
 
@@ -369,7 +365,7 @@ def resolve_dre_company_id_for_org_name(
             out["dre_company_id"] = cid
             return out
         out["dre_lookup_error"] = (
-            "У DRE results немає запису з таким name (без урахування регістру)."
+            "No DRE results entry with that name (case-insensitive)."
         )
         return out
     except Exception as exc:

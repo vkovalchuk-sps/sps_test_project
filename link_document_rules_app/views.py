@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 from datetime import datetime, timezone
+from typing import Any, Dict
 
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.urls import reverse
@@ -16,19 +17,33 @@ from rest_framework.views import APIView
 from . import services
 from .services import db_operations, excel_report
 from .services import design_tree, dre_rule_attach
+from .services.build_design_trees import build_design_trees_rules_api_payload
+
+_PACKAGES_JSON_EXCLUDED = frozenset(
+    {
+        "dre_company_id",
+        "dre_lookup_error",
+        "partnerships_dre_company_id",
+        "partnerships",
+        "partnerships_error",
+        "partnerships_company_name",
+    }
+)
+
+
+def _packages_json_block(block: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in block.items() if k not in _PACKAGES_JSON_EXCLUDED}
 
 
 class PackagesJsonAPIView(APIView):
     """
     GET /api/packages/
-      ?org_id=...&org_id=...  або ?org_ids=id1,id2,id3
-      або без параметрів — SPS_ORG_ID з .env
+      ?org_id=...&org_id=...  or ?org_ids=id1,id2,id3
+      or no parameters — DEFAULT_ORG_ID from .env
 
-    Відповідь: JSON-масив об'єктів для кожної компанії (org):
-      {"org_id", "orgName" (Identity), "designs" (масив {artifact_name, prod_viewed_schema}),
-       "dre_company_id", "dre_lookup_error",
-       "partnerships_dre_company_id", "partnerships", "partnerships_error",
-       "partnerships_company_name", "paging", "error"}.
+    Response: JSON array of objects per company (org):
+      {"org_id", "orgName" (Identity), "designs", "paging", "error"}
+      (no DRE/partnerships fields — see HTML `/` for those).
     """
 
     authentication_classes: list = []
@@ -47,12 +62,6 @@ class PackagesJsonAPIView(APIView):
                         "org_id": oid,
                         "orgName": None,
                         "designs": [],
-                        "dre_company_id": None,
-                        "dre_lookup_error": None,
-                        "partnerships_dre_company_id": None,
-                        "partnerships": [],
-                        "partnerships_error": None,
-                        "partnerships_company_name": None,
                         "paging": None,
                         "error": None,
                     }
@@ -60,11 +69,11 @@ class PackagesJsonAPIView(APIView):
                 ],
                 status=502,
             )
-        return Response(payload)
+        return Response([_packages_json_block(b) for b in payload])
 
 
 class PackagesHtmlView(TemplateView):
-    """GET / — по одному блоку на компанію: org_id, orgName (Identity API), список designs."""
+    """GET / — one block per company: org_id, orgName (Identity API), list of designs."""
 
     template_name = "link_document_rules_app/index.html"
 
@@ -77,7 +86,9 @@ class PackagesHtmlView(TemplateView):
         ctx["orgs_sections"] = []
 
         if not org_ids:
-            ctx["error"] = "Не задано жодного org id (org_id / org_ids або SPS_ORG_ID у .env)."
+            ctx["error"] = (
+                "No org id set (org_id / org_ids or DEFAULT_ORG_ID in .env)."
+            )
             return ctx
 
         try:
@@ -91,7 +102,7 @@ class PackagesHtmlView(TemplateView):
 
 
 class PartnershipsHtmlView(TemplateView):
-    """GET /partnerships/?dre_company_id=… — partnerships без SPS org_id; назва з відповіді DRE."""
+    """GET /partnerships/?dre_company_id=… — partnerships without SPS org_id; name from DRE."""
 
     template_name = "link_document_rules_app/partnerships.html"
 
@@ -103,7 +114,7 @@ class PartnershipsHtmlView(TemplateView):
         ctx["partnerships"] = []
         ctx["partnerships_error"] = None
         if not ctx["dre_company_id"]:
-            ctx["page_error"] = "Потрібен query-параметр dre_company_id."
+            ctx["page_error"] = "Query parameter dre_company_id is required."
             return ctx
         try:
             from oauth import get_access_token
@@ -123,7 +134,7 @@ class PartnershipsHtmlView(TemplateView):
 class DrePartnershipDetailJsonAPIView(APIView):
     """
     GET /api/dre/partnership/{partnership_id}/
-    Partnership + Document rules (нормалізовані поля для UI).
+    Partnership + Document rules (normalized fields for UI).
     """
 
     authentication_classes: list = []
@@ -132,7 +143,7 @@ class DrePartnershipDetailJsonAPIView(APIView):
     def get(self, request, partnership_id: str, *args, **kwargs):
         pid = (partnership_id or "").strip()
         if not pid:
-            return Response({"detail": "partnership_id порожній"}, status=400)
+            return Response({"detail": "partnership_id is empty"}, status=400)
         try:
             from oauth import get_access_token
 
@@ -147,7 +158,7 @@ class DrePartnershipDetailJsonAPIView(APIView):
 class DesignTreeJsonAPIView(APIView):
     """
     GET /api/design/tree/?org_id=…&package=…
-    Повертає дерево sps-view (поле root) з Design.to_dict().
+    Returns sps-view tree (root field) from Design.to_dict().
     """
 
     authentication_classes: list = []
@@ -158,7 +169,10 @@ class DesignTreeJsonAPIView(APIView):
         package = (request.query_params.get("package") or "").strip()
         if not org_id or not package:
             return Response(
-                {"detail": "Потрібні query-параметри org_id та package (artifactName)."},
+                {
+                    "detail": "Query parameters org_id and package (artifactName) "
+                    "are required.",
+                },
                 status=400,
             )
         try:
@@ -179,7 +193,7 @@ class DesignTreeJsonAPIView(APIView):
 
 
 class DesignTreeHtmlView(TemplateView):
-    """GET /design/tree/ — форма + розгортання дерева (+)."""
+    """GET /design/tree/ — form + expandable tree (+)."""
 
     template_name = "link_document_rules_app/design_tree.html"
 
@@ -212,7 +226,7 @@ class DesignTreeHtmlView(TemplateView):
 class DesignTreesWithRulesHtmlView(TemplateView):
     """
     GET /design/trees/rules/?org_id=&dre_company_id=
-    Усі designs орг.: дерева sps-view + ярлики Document rules на нодах; неприкріплені — внизу.
+    All org designs: sps-view trees + Document rule labels on nodes; unattached at bottom.
     """
 
     template_name = "link_document_rules_app/design_trees_rules.html"
@@ -229,11 +243,11 @@ class DesignTreesWithRulesHtmlView(TemplateView):
         ctx["persist_meta"] = {}
         ctx["org_name"] = None
         if not ctx["org_id"]:
-            ctx["page_error"] = "Потрібен query-параметр org_id."
+            ctx["page_error"] = "Query parameter org_id is required."
             return ctx
         if not ctx["dre_company_id"]:
             ctx["page_error"] = (
-                "Потрібен query-параметр dre_company_id (Document rules company id)."
+                "Query parameter dre_company_id (Document rules company id) is required."
             )
             return ctx
         try:
@@ -285,10 +299,78 @@ class DesignTreesWithRulesHtmlView(TemplateView):
         return ctx
 
 
+class DesignTreesRulesJsonAPIView(APIView):
+    """
+    GET /api/design/trees/rules/?org_id=…&dre_company_id=…
+    Multiple org_id / dre_company_id allowed (same as GET /api/design/trees/rules/report/).
+
+    All designs: trees with linked DR, flat node list, orphan rules.
+    """
+
+    authentication_classes: list = []
+    permission_classes: list = []
+
+    def get(self, request, *args, **kwargs):
+        qerr = services.report_rules_get_query_error(request.query_params)
+        if qerr:
+            return Response({"detail": qerr}, status=400)
+        org_ids = services.parse_report_org_ids_from_get(request.query_params)
+        dre_list = services.parse_report_dre_company_ids_from_get(request.query_params)
+        if not org_ids:
+            return Response(
+                {
+                    "detail": "At least one org_id (repeatable) or DEFAULT_ORG_ID in .env "
+                    "is required.",
+                },
+                status=400,
+            )
+        if not dre_list:
+            return Response(
+                {
+                    "detail": "At least one dre_company_id (repeatable parameter) "
+                    "is required.",
+                },
+                status=400,
+            )
+        n_org = len(org_ids)
+        n_dre = len(dre_list)
+        if n_dre != 1 and n_dre != n_org:
+            return Response(
+                {
+                    "detail": (
+                        f"Expected 1 dre_company_id for all orgs or {n_org} values "
+                        f"in the same order as org; got {n_dre}."
+                    ),
+                },
+                status=400,
+            )
+        try:
+            from oauth import get_access_token
+
+            token = get_access_token()
+            if n_dre == 1:
+                pairs = [(oid, dre_list[0]) for oid in org_ids]
+            else:
+                pairs = list(zip(org_ids, dre_list))
+            payloads = [
+                build_design_trees_rules_api_payload(
+                    oid, dre, access_token=token
+                )
+                for oid, dre in pairs
+            ]
+        except Exception as exc:
+            return Response({"detail": str(exc)}, status=502)
+        if len(payloads) == 1:
+            return Response(payloads[0])
+        return Response(
+            {"pair_count": len(payloads), "organizations": payloads}
+        )
+
+
 class DesignTreeRulesPersistAPIView(APIView):
     """
-    POST — зберегти ноди з прилінкованими DR у БД (upsert по org + dre_company_id + artifact).
-    DELETE — видалити збережений зріз (JSON body: org_id, dre_company_id, artifact_name).
+    POST — save nodes with linked DR in DB (upsert by org + dre_company_id + artifact).
+    DELETE — remove saved snapshot (JSON body: org_id, dre_company_id, artifact_name).
     """
 
     authentication_classes: list = []
@@ -297,13 +379,15 @@ class DesignTreeRulesPersistAPIView(APIView):
     def post(self, request, *args, **kwargs):
         data = request.data
         if not isinstance(data, dict):
-            return Response({"detail": "Очікується JSON-об'єкт."}, status=400)
+            return Response({"detail": "Expected a JSON object."}, status=400)
         org_id = (data.get("org_id") or "").strip()
         dre_company_id = (data.get("dre_company_id") or "").strip()
         artifact_name = (data.get("artifact_name") or "").strip()
         root = data.get("root")
         if not isinstance(root, dict):
-            return Response({"detail": "Поле root має бути об'єктом дерева."}, status=400)
+            return Response(
+                {"detail": "Field root must be a tree object."}, status=400
+            )
         try:
             snap, node_count, rule_count = db_operations.persist_design_tree_rules(
                 org_id, dre_company_id, artifact_name, root
@@ -323,9 +407,9 @@ class DesignTreeRulesPersistAPIView(APIView):
         try:
             data = json.loads(request.body.decode("utf-8") or "{}")
         except (json.JSONDecodeError, UnicodeDecodeError):
-            return Response({"detail": "Невалідний JSON у тілі запиту."}, status=400)
+            return Response({"detail": "Invalid JSON in request body."}, status=400)
         if not isinstance(data, dict):
-            return Response({"detail": "Очікується JSON-об'єкт."}, status=400)
+            return Response({"detail": "Expected a JSON object."}, status=400)
         org_id = (data.get("org_id") or "").strip()
         dre_company_id = (data.get("dre_company_id") or "").strip()
         artifact_name = (data.get("artifact_name") or "").strip()
@@ -333,16 +417,16 @@ class DesignTreeRulesPersistAPIView(APIView):
             org_id, dre_company_id, artifact_name
         )
         if not n:
-            return Response({"detail": "Запис у БД не знайдено."}, status=404)
+            return Response({"detail": "No DB record found."}, status=404)
         return Response({"ok": True})
 
 
 class DesignTreesRulesReportView(View):
     """
-    GET звіт по деревах + DR для кількох org.
+    GET report on trees + DR for multiple orgs.
 
-    Query: лише повторювані org_id=… та dre_company_id=… (без org_ids / dre_company_ids
-    і без кількох id через кому в одному значенні); format=xlsx|json (за замовч. xlsx).
+    Query: only repeated org_id=… and dre_company_id=… (no org_ids / dre_company_ids
+    and no multiple ids in one comma-separated value); format=xlsx|json (default xlsx).
     """
 
     def get(self, request, *args, **kwargs):
@@ -358,13 +442,13 @@ class DesignTreesRulesReportView(View):
         fmt = (request.GET.get("format") or "xlsx").strip().lower()
         if not org_ids:
             return HttpResponse(
-                "Потрібен хоча б один org_id (повторюваний) або SPS_ORG_ID у .env.",
+                "At least one org_id (repeatable) or DEFAULT_ORG_ID in .env is required.",
                 status=400,
                 content_type="text/plain; charset=utf-8",
             )
         if not dre_list:
             return HttpResponse(
-                "Потрібен хоча б один dre_company_id (повторюваний параметр).",
+                "At least one dre_company_id (repeatable parameter) is required.",
                 status=400,
                 content_type="text/plain; charset=utf-8",
             )
@@ -372,8 +456,8 @@ class DesignTreesRulesReportView(View):
         n_dre = len(dre_list)
         if n_dre != 1 and n_dre != n_org:
             return HttpResponse(
-                f"Очікується 1 dre_company_id для всіх org або {n_org} значень "
-                f"у тій самій послідовності, що й org; отримано {n_dre}.",
+                f"Expected 1 dre_company_id for all orgs or {n_org} values "
+                f"in the same order as org; got {n_dre}.",
                 status=400,
                 content_type="text/plain; charset=utf-8",
             )

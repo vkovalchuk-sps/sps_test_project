@@ -1,4 +1,4 @@
-"""Django settings: корінь репозиторію в sys.path для пакета oauth."""
+"""Django settings: repo root on sys.path for the oauth package."""
 
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ DATABASES = {
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-LANGUAGE_CODE = "uk"
+LANGUAGE_CODE = "en"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
@@ -80,13 +80,13 @@ REST_FRAMEWORK = {
     ],
 }
 
-# SPS Transformation Designer
-SPS_ORG_ID = os.environ.get(
-    "SPS_ORG_ID",
+# SPS Transformation Designer — default org if org_id is not passed in the request
+DEFAULT_ORG_ID = os.environ.get(
+    "DEFAULT_ORG_ID",
     "140981461816707381848392334813702103460",
 )
 
-# SPS Identity — GET /identity/orgs/{org_id}/ (ім'я організації для UI / DRE lookup)
+# SPS Identity — GET /identity/orgs/{org_id}/ (org name for UI / DRE lookup)
 SPS_IDENTITY_BASE = os.environ.get(
     "SPS_IDENTITY_BASE",
     "https://test.id.spsc.io",
@@ -100,5 +100,5 @@ def _int_env(name: str, default: int) -> int:
         return default
 
 
-# Паралельні HTTP (ThreadPoolExecutor) для requests до SPS / DRE
+# Parallel HTTP (ThreadPoolExecutor) for SPS / DRE requests
 SPS_HTTP_PARALLEL_WORKERS = max(1, _int_env("SPS_HTTP_PARALLEL_WORKERS", 8))

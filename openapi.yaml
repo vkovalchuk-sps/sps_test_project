@@ -1,0 +1,610 @@
+openapi: 3.0.3
+info:
+  title: Link Document Rules — SPS / Transformation Designer API
+  description: |
+    REST API of `link_document_rules_app`.
+
+    **Authorization:** the **server** calls SPS and DRE with OAuth (variables in `.env`); API clients **do not** send Bearer.
+
+    **CSRF:** browser `POST` and `DELETE` need `csrftoken` cookie and `X-CSRFToken` header; `curl` without a session may get 403 — see project README.
+
+    **Error format (DRF):** object `{ "detail": "..." }` (string or array depending on case).
+
+    **Report `/api/design/trees/rules/report/`:** 400/502 errors are often **text/plain** (not JSON).
+
+    **External API paging:** the server collects full SPS/DRE collections (packages, partnerships, companies) across all pages; page size from env `SPS_COLLECTION_PAGE_LIMIT` (default 100).
+  version: "1.0.0"
+  contact:
+    name: Project README
+    url: https://github.com/
+
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local Django runserver
+  - url: "{scheme}://{host}"
+    description: Other host (set scheme and host in Swagger UI)
+    variables:
+      scheme:
+        default: http
+      host:
+        default: 127.0.0.1:8000
+
+tags:
+  - name: packages
+    description: Design lists (Transformation Designer packages) per organization
+  - name: design-tree
+    description: Single sps-view tree for a package
+  - name: dre
+    description: Partnership detail and Document rules (DRE API)
+  - name: trees-rules
+    description: All org designs with linked Document rules
+  - name: persist
+    description: Save / delete design tree snapshot with DR in SQLite
+  - name: report
+    description: Excel or JSON report on trees and DR
+
+paths:
+  /api/packages/:
+    get:
+      tags: [packages]
+      summary: List blocks per org (designs + paging)
+      description: |
+        `org_id` may be repeated. Alternative — one `org_ids=id1,id2` string.
+        With no parameters, `DEFAULT_ORG_ID` from `.env` may apply (if set).
+
+        The response **does not** include DRE/partnerships fields (`dre_company_id`, `partnerships`, …) — those are only on HTML `/`.
+      operationId: getPackages
+      parameters:
+        - name: org_id
+          in: query
+          required: false
+          description: SPS org id (repeatable)
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: org_ids
+          in: query
+          required: false
+          description: Comma-separated org ids
+          schema:
+            type: string
+            example: "ORG_A,ORG_B"
+      responses:
+        "200":
+          description: Array of blocks, one per organization
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PackagesOrgBlock"
+        "400":
+          description: Empty org list after parsing
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {}
+                maxItems: 0
+        "502":
+          description: SPS/DRE call failed; body is array of “empty” blocks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PackagesOrgBlock"
+
+  /api/design/tree/:
+    get:
+      tags: [design-tree]
+      summary: sps-view tree for one package (no DR on nodes from this endpoint)
+      operationId: getDesignTree
+      parameters:
+        - name: org_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: package
+          in: query
+          required: true
+          description: Design artifactName
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Design object (to_dict)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DesignTreePayload"
+        "400":
+          $ref: "#/components/responses/BadRequestDetail"
+        "422":
+          $ref: "#/components/responses/UnprocessableDetail"
+        "502":
+          $ref: "#/components/responses/BadGatewayDetail"
+
+  /api/dre/partnership/{partnership_id}/:
+    get:
+      tags: [dre]
+      summary: Partnership + normalized Document rules
+      operationId: getDrePartnershipDetail
+      parameters:
+        - name: partnership_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Normalized DRE response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartnershipDetailNormalized"
+        "400":
+          $ref: "#/components/responses/BadRequestDetail"
+        "502":
+          $ref: "#/components/responses/BadGatewayDetail"
+
+  /api/design/trees/rules/:
+    get:
+      tags: [trees-rules]
+      summary: All designs with linked DR, flat node list, orphan rules
+      description: |
+        Same data as HTML `/design/trees/rules/` (one org+DRE pair).
+
+        **Multiple pairs** — same query rules as `GET /api/design/trees/rules/report/`:
+        repeated `org_id` and `dre_company_id`; `org_ids`, `dre_company_ids`
+        and commas inside one value are not allowed. One `dre_company_id` for all orgs; or N values in
+        the same order as org.
+
+        - **nodes** — all nodes (pre-order) with `dre_rules` on each node.
+        - **orphan_rules** — rules not linked to any node.
+        - **designs** — full `root` tree per artifact.
+
+        One pair — body is **DesignTreesRulesPayload**; multiple pairs — object with **pair_count**
+        and **organizations** array.
+      operationId: getDesignTreesRules
+      parameters:
+        - name: org_id
+          in: query
+          required: false
+          description: Repeatable; if empty, DEFAULT_ORG_ID from .env may apply
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: dre_company_id
+          in: query
+          required: false
+          description: Repeatable; Document rules company id (DRE)
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: One block or several (see schema)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/DesignTreesRulesPayload"
+                  - $ref: "#/components/schemas/DesignTreesRulesMultiPayload"
+        "400":
+          $ref: "#/components/responses/BadRequestDetail"
+        "502":
+          $ref: "#/components/responses/BadGatewayDetail"
+
+  /api/design/trees/rules/persist/:
+    post:
+      tags: [persist]
+      summary: Save tree snapshot with DR in DB (upsert)
+      operationId: persistDesignTreeRules
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersistRequestBody"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersistSuccess"
+        "400":
+          $ref: "#/components/responses/BadRequestDetail"
+    delete:
+      tags: [persist]
+      summary: Delete saved snapshot (no root field in body)
+      operationId: deleteDesignTreeRulesSnapshot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PersistDeleteBody"
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+        "400":
+          $ref: "#/components/responses/BadRequestDetail"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+
+  /api/design/trees/rules/report/:
+    get:
+      tags: [report]
+      summary: Trees and DR report (Excel default or JSON)
+      description: |
+        Only **repeated** query parameters `org_id` and `dre_company_id` (one value per parameter).
+
+        **Not allowed:** `org_ids`, `dre_company_ids`, comma inside one value.
+
+        - One `dre_company_id` — same DRE for all orgs.
+        - Or as many `dre_company_id` as `org_id` (1:1 order).
+
+        Without `org_id`, `DEFAULT_ORG_ID` from `.env` may apply.
+      operationId: getDesignTreesRulesReport
+      parameters:
+        - name: org_id
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: dre_company_id
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+        - name: format
+          in: query
+          required: false
+          description: "`json` — JSON; otherwise or `xlsx` — Excel file"
+          schema:
+            type: string
+            enum: [json, xlsx]
+            default: xlsx
+      responses:
+        "200":
+          description: Excel file or JSON depending on `format`
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RulesReportJsonPayload"
+        "400":
+          description: Error text (text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: At least one dre_company_id (repeatable parameter) is required.
+        "502":
+          description: SPS/DRE error (text/plain)
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  responses:
+    BadRequestDetail:
+      description: Invalid parameters or body
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    BadGatewayDetail:
+      description: External API call failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+    UnprocessableDetail:
+      description: Could not process (e.g. ValueError building tree)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorDetail"
+
+  schemas:
+    ErrorDetail:
+      type: object
+      properties:
+        detail:
+          description: Error message (English)
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+
+    PackagesOrgBlock:
+      type: object
+      description: Block for one organization (no DRE/partnerships)
+      properties:
+        org_id:
+          type: string
+        orgName:
+          type: string
+          nullable: true
+        designs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PackageDesignItem"
+        paging:
+          nullable: true
+          description: Paging from SPS packages response
+        error:
+          type: string
+          nullable: true
+          description: Error for this org or null
+
+    PackageDesignItem:
+      type: object
+      properties:
+        artifact_name:
+          type: string
+        prod_viewed_schema:
+          description: Fields from sps-view viewedSchema (prod)
+          type: object
+          additionalProperties: true
+
+    DesignTreePayload:
+      type: object
+      required: [org_id, package_name, root]
+      properties:
+        org_id:
+          type: string
+        package_name:
+          type: string
+        root:
+          $ref: "#/components/schemas/DesignNode"
+
+    DesignNode:
+      type: object
+      properties:
+        name:
+          type: string
+        level:
+          type: integer
+        parent_name:
+          type: string
+          nullable: true
+        dre_rules:
+          type: array
+          description: Usually empty on this endpoint
+          items:
+            type: object
+            additionalProperties: true
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/DesignNode"
+
+    PartnershipDetailNormalized:
+      type: object
+      description: Result of normalize_partnership_detail
+      properties:
+        id:
+          type: string
+          nullable: true
+        sender:
+          nullable: true
+          type: object
+          additionalProperties: true
+        receiver:
+          nullable: true
+          type: object
+          additionalProperties: true
+        documentType:
+          nullable: true
+          type: object
+          additionalProperties: true
+        rules:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    DesignTreesRulesPayload:
+      type: object
+      required:
+        - org_id
+        - org_name
+        - dre_company_id
+        - designs
+        - nodes
+        - orphan_rules
+      properties:
+        org_id:
+          type: string
+        org_name:
+          type: string
+          nullable: true
+        dre_company_id:
+          type: string
+        partnerships_load_error:
+          type: string
+          nullable: true
+          description: Error loading partnerships from DRE
+        designs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DesignWithRulesBlock"
+        nodes:
+          type: array
+          description: Flat pre-order across all designs
+          items:
+            $ref: "#/components/schemas/FlatTreeNode"
+        orphan_rules:
+          type: array
+          description: Normalized rules not attached to any node
+          items:
+            type: object
+            additionalProperties: true
+
+    DesignTreesRulesMultiPayload:
+      type: object
+      description: Response when two or more (org_id, dre_company_id) pairs
+      required: [pair_count, organizations]
+      properties:
+        pair_count:
+          type: integer
+          minimum: 2
+        organizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/DesignTreesRulesPayload"
+
+    DesignWithRulesBlock:
+      type: object
+      properties:
+        artifact_name:
+          type: string
+        root:
+          description: Tree with dre_rules on nodes; null if error
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/DesignNode"
+        error:
+          type: string
+          nullable: true
+        linked_rule_count:
+          type: integer
+        persisted_in_db:
+          type: boolean
+
+    FlatTreeNode:
+      type: object
+      properties:
+        artifact_name:
+          type: string
+        node_path:
+          type: string
+          description: Node path with `/`, pre-order
+        level:
+          type: integer
+          nullable: true
+        dre_rules:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    PersistRequestBody:
+      type: object
+      required: [org_id, dre_company_id, artifact_name, root]
+      properties:
+        org_id:
+          type: string
+        dre_company_id:
+          type: string
+        artifact_name:
+          type: string
+        root:
+          $ref: "#/components/schemas/DesignNode"
+
+    PersistDeleteBody:
+      type: object
+      required: [org_id, dre_company_id, artifact_name]
+      properties:
+        org_id:
+          type: string
+        dre_company_id:
+          type: string
+        artifact_name:
+          type: string
+
+    PersistSuccess:
+      type: object
+      required: [ok, updated_at, node_count, rule_link_count]
+      properties:
+        ok:
+          type: boolean
+          example: true
+        updated_at:
+          type: string
+          format: date-time
+          description: ISO 8601 from DB
+        node_count:
+          type: integer
+        rule_link_count:
+          type: integer
+
+    RulesReportJsonPayload:
+      type: object
+      required: [generated_at, row_count, rows]
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        row_count:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/RulesReportRow"
+
+    RulesReportRow:
+      type: object
+      properties:
+        org_id:
+          nullable: true
+        org_name:
+          nullable: true
+        dre_company_id:
+          nullable: true
+        design_name:
+          nullable: true
+        document_type:
+          nullable: true
+        node_path:
+          nullable: true
+        direct_rule_count:
+          nullable: true
+        direct_rule_ids:
+          nullable: true
+        subtree_rule_count:
+          nullable: true
+        has_direct_dr:
+          nullable: true
+        notes:
+          nullable: true

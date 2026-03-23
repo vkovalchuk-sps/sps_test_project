@@ -1,4 +1,4 @@
-"""Збір нод з dre_rules і атомарний upsert у БД."""
+"""Collect nodes with dre_rules and atomic DB upsert."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def iter_nodes_with_dre_rules(
     node: Dict[str, Any],
     path_segments: Optional[List[str]] = None,
 ) -> Iterator[Dict[str, Any]]:
-    """Обхід to_dict()-дерева: лише ноди з непорожнім dre_rules (за rule_id)."""
+    """Walk to_dict() tree: only nodes with non-empty dre_rules (by rule_id)."""
     path_segments = path_segments or []
     name = (node.get("name") or "?").strip() or "?"
     segs = path_segments + [name]
@@ -84,7 +84,7 @@ def list_persisted_artifact_names(
     dre_company_id: str,
     artifact_names: List[str],
 ) -> Set[str]:
-    """Множина artifact_name, для яких уже є зріз у БД."""
+    """Set of artifact_name that already have a snapshot in DB."""
     org_id = (org_id or "").strip()
     dre_company_id = (dre_company_id or "").strip()
     names = [a.strip() for a in artifact_names if (a or "").strip()]
@@ -107,19 +107,19 @@ def persist_design_tree_rules(
     root_dict: Dict[str, Any],
 ) -> Tuple[DesignTreeRuleSnapshot, int, int]:
     """
-    Створює або оновлює зріз: видаляє старі ноди з каскадом і записує поточний набір.
-    Повертає (snapshot, node_count, rule_link_count).
+    Create or update snapshot: delete old nodes with cascade and write current set.
+    Returns (snapshot, node_count, rule_link_count).
     """
     org_id = (org_id or "").strip()
     dre_company_id = (dre_company_id or "").strip()
     artifact_name = (artifact_name or "").strip()
     if not org_id or not dre_company_id or not artifact_name:
-        raise ValueError("org_id, dre_company_id та artifact_name обов'язкові.")
+        raise ValueError("org_id, dre_company_id, and artifact_name are required.")
     if not root_dict or not isinstance(root_dict, dict):
-        raise ValueError("root має бути об'єктом дерева.")
+        raise ValueError("root must be a tree object.")
     nodes_payload = list(iter_nodes_with_dre_rules(root_dict, []))
     if not nodes_payload:
-        raise ValueError("Немає нод із прилінкованими Document rules для збереження.")
+        raise ValueError("No nodes with linked Document rules to save.")
 
     snap, _created = DesignTreeRuleSnapshot.objects.update_or_create(
         org_id=org_id,
@@ -157,7 +157,7 @@ def delete_design_tree_rules_snapshot(
     dre_company_id: str,
     artifact_name: str,
 ) -> int:
-    """Повертає кількість видалених зрізів (0 або 1)."""
+    """Returns number of deleted snapshots (0 or 1)."""
     org_id = (org_id or "").strip()
     dre_company_id = (dre_company_id or "").strip()
     artifact_name = (artifact_name or "").strip()
