@@ -137,7 +137,86 @@ $env:SPS_ORG_ID="140981461816707381848392334813702103460"; .\.venv\Scripts\pytho
 | http://127.0.0.1:8000/design/tree/?org_id=…&package=… | HTML: дерево **sps-view** (розгортання `+`) з `…/packages/{name}/contents/?bundle=reportView` |
 | http://127.0.0.1:8000/design/trees/rules/?org_id=…&dre_company_id=… | HTML: **усі** designs орг. з ярликами **criteria / fieldToModify / fieldToMatch** на нодах; внизу — правила без відповідної ноди; **Add (update) to DB** / **Remove from DB** (SQLite) |
 | http://127.0.0.1:8000/api/design/trees/rules/persist/ | **POST** JSON `{ org_id, dre_company_id, artifact_name, root }` — зберегти ноди з DR; **DELETE** з тим самим JSON без `root` — видалити зріз |
+| http://127.0.0.1:8000/api/design/trees/rules/report/ | **GET** Excel або JSON: лише повторювані `org_id` та `dre_company_id` (без `org_ids` / `dre_company_ids` і без ком у значенні); опційно `format=json` |
 | http://127.0.0.1:8000/api/design/tree/?org_id=…&package=… | JSON: `Design` — `root` з полями `name`, `level`, `parent_name`, `children`, `dre_rules` (поки порожній список) |
+
+Базовий хост у прикладах: `http://127.0.0.1:8000`. Усі виклики до SPS/DRE виконує сервер з OAuth з `.env` (клієнту Bearer не потрібен). Для **POST** / **DELETE** з браузера потрібен **CSRF** (`X-CSRFToken` + cookie `csrftoken`); з **curl** без сесії зручніше тимчасово вимкнути перевірку або викликати через браузер.
+
+### Перелік API ендпоінтів (JSON / файли)
+
+| Метод | Шлях | Призначення |
+|-------|------|-------------|
+| **GET** | `/api/packages/` | Масив блоків по організаціях: designs, DRE id, partnerships, paging |
+| **GET** | `/api/design/tree/` | Одне дерево sps-view для пакета (без Document rules на нодах) |
+| **GET** | `/api/dre/partnership/<partnership_id>/` | Деталь partnership + нормалізовані Document rules |
+| **POST** | `/api/design/trees/rules/persist/` | Зберегти в SQLite ноди з DR для одного дизайну |
+| **DELETE** | `/api/design/trees/rules/persist/` | Видалити збережений зріз (тіло JSON без `root`) |
+| **GET** | `/api/design/trees/rules/report/` | Завантаження Excel або JSON-звіту по деревах + DR |
+
+**HTML (не REST, для людини):** `/`, `/partnerships/`, `/design/tree/`, `/design/trees/rules/`.
+
+#### 1. GET `/api/packages/`
+
+Параметри: **`org_id`** (можна кілька разів), або **`org_ids=id1,id2`**, або без параметрів — тоді **`SPS_ORG_ID`** з `.env`.
+
+```http
+GET /api/packages/?org_id=140981461816707381848392334813702103460
+GET /api/packages/?org_id=ORG_A&org_id=ORG_B
+GET /api/packages/?org_ids=ORG_A,ORG_B
+```
+
+#### 2. GET `/api/design/tree/`
+
+Параметри: **`org_id`**, **`package`** (artifactName дизайну).
+
+```http
+GET /api/design/tree/?org_id=140981461816707381848392334813702103460&package=MyDesignName
+```
+
+#### 3. GET `/api/dre/partnership/<partnership_id>/`
+
+```http
+GET /api/dre/partnership/550e8400-e29b-41d4-a716-446655440000/
+```
+
+#### 4. POST `/api/design/trees/rules/persist/`
+
+`Content-Type: application/json`. Поля: **`org_id`**, **`dre_company_id`**, **`artifact_name`**, **`root`** — об’єкт кореня дерева (як у відповіді після прикріплення правил на сторінці trees/rules).
+
+```json
+{
+  "org_id": "140981461816707381848392334813702103460",
+  "dre_company_id": "123456789",
+  "artifact_name": "MyDesign",
+  "root": { "name": "…", "level": 0, "children": [], "dre_rules": [] }
+}
+```
+
+#### 5. DELETE `/api/design/trees/rules/persist/`
+
+Тіло JSON (DRF не парсить body для DELETE у всіх клієнтах однаково — тут сервер читає `request.body`):
+
+```json
+{
+  "org_id": "140981461816707381848392334813702103460",
+  "dre_company_id": "123456789",
+  "artifact_name": "MyDesign"
+}
+```
+
+#### 6. GET `/api/design/trees/rules/report/`
+
+Параметри: лише **повторювані** **`org_id=…`** та **`dre_company_id=…`** (окремий query-параметр на кожне значення). Параметри **`org_ids`**, **`dre_company_ids`** і значення з **комою** в одному `org_id` / `dre_company_id` **не підтримуються** (повертається 400). **`format=json`** — замість `.xlsx` повернути JSON.
+
+- **Один** `dre_company_id` — той самий DRE для всіх перелічених org.
+- **Кілька** `dre_company_id` — **стільки ж, скільки org** (після дедуплікації `org_id`), у **тій самій послідовності**.
+
+```http
+GET /api/design/trees/rules/report/?org_id=ORG1&org_id=ORG2&dre_company_id=DRE_A&dre_company_id=DRE_B
+GET /api/design/trees/rules/report/?org_id=ORG1&org_id=ORG2&dre_company_id=DRE_SHARED&format=json
+```
+
+Відповідь за замовчуванням: файл **`design-rules-report-YYYYMMDD-HHMMSS.xlsx`**.
 
 Проєкт: `config/`, додаток: **`link_document_rules_app/`** (`link_document_rules_app/services/` — Identity, Transformation Designer, DRE, дерева sps-view (`design_tree.py`), прикріплення правил (`dre_rule_attach.py`), **ThreadPoolExecutor**).
 
@@ -150,7 +229,7 @@ $env:SPS_ORG_ID="140981461816707381848392334813702103460"; .\.venv\Scripts\pytho
 | `oauth/authorize_local.py` | CLI: лише Authorization Code (`.\.venv\Scripts\python.exe -m oauth.authorize_local`) |
 | `config/` | налаштування Django |
 | `link_document_rules_app/` | Django-додаток: SPS packages + HTML + `/api/packages/` |
-| `link_document_rules_app/services/` | HTTP-клієнти та оркестрація (`identity`, `transformation_designer`, `dre`, `org_blocks`, `build_design_trees`, …) |
+| `link_document_rules_app/services/` | HTTP-клієнти та оркестрація (`identity`, `transformation_designer`, `dre`, `org_blocks`, `build_design_trees`, `db_operations`, `excel_report`, …) |
 | `manage.py` | Django CLI |
 | `fetch_transformation_packages.py` | `oauth.get_access_token()` → GET packages JSON |
 | `requirements.txt` | залежності (у т.ч. Django 3.2 для Python 3.7) |

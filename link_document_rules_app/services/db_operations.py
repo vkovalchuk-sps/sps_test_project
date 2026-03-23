@@ -8,7 +8,7 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from django.db import transaction
 
-from .models import DesignTreeRuleSnapshot, SnapshotNode, SnapshotNodeRule
+from ..models import DesignTreeRuleSnapshot, SnapshotNode, SnapshotNodeRule
 
 
 def path_key_from_segments(segments: List[str]) -> str:

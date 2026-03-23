@@ -136,6 +136,13 @@
     details.orphan-block[open] > summary::before { content: '− '; }
     .orphan-rules-inner { margin-top: 0.35rem; }
     .pkg-err { color: #a00; padding: 0.5rem 0.75rem; font-size: 0.88rem; }
+    .btn-export-xlsx {
+      display: inline-block; margin-left: 0.75rem; font-size: 0.82rem; font-weight: 600;
+      padding: 0.28rem 0.65rem; border-radius: 6px; border: 1px solid #2e7d32; background: #e8f5e9;
+      color: #1b5e20; text-decoration: none;
+    }
+    .btn-export-xlsx:hover { background: #c8e6c9; }
+    .report-hint { color: #666; font-size: 0.8rem; margin-top: 0.35rem; }
   </style>
 </head>
 <body>
@@ -143,8 +150,18 @@
   <p class="meta">
     <a href="{% url 'packages-html' %}">← packages</a>
     · org <span class="label">{{ org_id }}</span>
+    {% if org_name %}· <span class="label">{{ org_name }}</span>{% endif %}
     · Document rules company id <span class="label">{{ dre_company_id }}</span>
+    {% if not page_error %}
+    <a class="btn-export-xlsx" href="{% url 'design-trees-rules-report' %}?org_id={{ org_id|urlencode }}&amp;dre_company_id={{ dre_company_id|urlencode }}">Завантажити Excel</a>
+    {% endif %}
   </p>
+  {% if not page_error %}
+  <p class="report-hint">
+    API: <span class="label">GET {% url 'design-trees-rules-report' %}?org_id=…&amp;org_id=…&amp;dre_company_id=…&amp;dre_company_id=…</span> (окремий параметр на кожне id; без org_ids / dre_company_ids)
+    — кілька компаній; додайте <span class="label">format=json</span> для JSON.
+  </p>
+  {% endif %}
 
   {% if page_error %}
     <div class="error"><strong>Помилка:</strong> {{ page_error }}</div>

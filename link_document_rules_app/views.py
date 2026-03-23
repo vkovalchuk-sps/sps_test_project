@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import io
 import json
+from datetime import datetime, timezone
 
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.utils.decorators import method_decorator
+from django.views import View
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.generic import TemplateView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import persistence, services
+from . import services
+from .services import db_operations, excel_report
 from .services import design_tree, dre_rule_attach
 
 
@@ -222,6 +227,7 @@ class DesignTreesWithRulesHtmlView(TemplateView):
         ctx["orphan_rules"] = []
         ctx["partnerships_load_error"] = None
         ctx["persist_meta"] = {}
+        ctx["org_name"] = None
         if not ctx["org_id"]:
             ctx["page_error"] = "Потрібен query-параметр org_id."
             return ctx
@@ -234,6 +240,9 @@ class DesignTreesWithRulesHtmlView(TemplateView):
             from oauth import get_access_token
 
             token = get_access_token()
+            ctx["org_name"] = services.fetch_org_name_from_identity(
+                ctx["org_id"], access_token=token
+            )
             rules, ps_err = services.load_all_document_rules_for_dre_company(
                 ctx["dre_company_id"], access_token=token
             )
@@ -254,7 +263,7 @@ class DesignTreesWithRulesHtmlView(TemplateView):
                 rules,
                 access_token=token,
             )
-            saved_names = persistence.list_persisted_artifact_names(
+            saved_names = db_operations.list_persisted_artifact_names(
                 ctx["org_id"],
                 ctx["dre_company_id"],
                 artifact_names,
@@ -296,7 +305,7 @@ class DesignTreeRulesPersistAPIView(APIView):
         if not isinstance(root, dict):
             return Response({"detail": "Поле root має бути об'єктом дерева."}, status=400)
         try:
-            snap, node_count, rule_count = persistence.persist_design_tree_rules(
+            snap, node_count, rule_count = db_operations.persist_design_tree_rules(
                 org_id, dre_company_id, artifact_name, root
             )
         except ValueError as exc:
@@ -320,9 +329,84 @@ class DesignTreeRulesPersistAPIView(APIView):
         org_id = (data.get("org_id") or "").strip()
         dre_company_id = (data.get("dre_company_id") or "").strip()
         artifact_name = (data.get("artifact_name") or "").strip()
-        n = persistence.delete_design_tree_rules_snapshot(
+        n = db_operations.delete_design_tree_rules_snapshot(
             org_id, dre_company_id, artifact_name
         )
         if not n:
             return Response({"detail": "Запис у БД не знайдено."}, status=404)
         return Response({"ok": True})
+
+
+class DesignTreesRulesReportView(View):
+    """
+    GET звіт по деревах + DR для кількох org.
+
+    Query: лише повторювані org_id=… та dre_company_id=… (без org_ids / dre_company_ids
+    і без кількох id через кому в одному значенні); format=xlsx|json (за замовч. xlsx).
+    """
+
+    def get(self, request, *args, **kwargs):
+        qerr = services.report_rules_get_query_error(request.GET)
+        if qerr:
+            return HttpResponse(
+                qerr,
+                status=400,
+                content_type="text/plain; charset=utf-8",
+            )
+        org_ids = services.parse_report_org_ids_from_get(request.GET)
+        dre_list = services.parse_report_dre_company_ids_from_get(request.GET)
+        fmt = (request.GET.get("format") or "xlsx").strip().lower()
+        if not org_ids:
+            return HttpResponse(
+                "Потрібен хоча б один org_id (повторюваний) або SPS_ORG_ID у .env.",
+                status=400,
+                content_type="text/plain; charset=utf-8",
+            )
+        if not dre_list:
+            return HttpResponse(
+                "Потрібен хоча б один dre_company_id (повторюваний параметр).",
+                status=400,
+                content_type="text/plain; charset=utf-8",
+            )
+        n_org = len(org_ids)
+        n_dre = len(dre_list)
+        if n_dre != 1 and n_dre != n_org:
+            return HttpResponse(
+                f"Очікується 1 dre_company_id для всіх org або {n_org} значень "
+                f"у тій самій послідовності, що й org; отримано {n_dre}.",
+                status=400,
+                content_type="text/plain; charset=utf-8",
+            )
+        try:
+            from oauth import get_access_token
+
+            token = get_access_token()
+            if n_dre == 1:
+                pairs = [(oid, dre_list[0]) for oid in org_ids]
+            else:
+                pairs = list(zip(org_ids, dre_list))
+            rows = excel_report.build_rows_multi_org_pairs(pairs, token)
+        except Exception as exc:
+            return HttpResponse(
+                str(exc),
+                status=502,
+                content_type="text/plain; charset=utf-8",
+            )
+        if fmt == "json":
+            return JsonResponse(
+                excel_report.rows_to_json_payload(rows),
+                json_dumps_params={"ensure_ascii": False},
+            )
+        data = excel_report.rows_to_xlsx_bytes(rows)
+        fname = (
+            "design-rules-report-"
+            f"{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}.xlsx"
+        )
+        return FileResponse(
+            io.BytesIO(data),
+            as_attachment=True,
+            filename=fname,
+            content_type=(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ),
+        )

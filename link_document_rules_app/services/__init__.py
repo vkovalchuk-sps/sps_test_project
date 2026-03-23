@@ -1,7 +1,7 @@
 """
 Клієнт SPS Transformation Designer + нормалізація полів з results.
 
-Підмодулі: design_tree, dre_rule_attach, constants, parallel, identity, transformation_designer, dre, org_blocks, build_design_trees.
+Підмодулі: design_tree, dre_rule_attach, constants, parallel, identity, transformation_designer, dre, org_blocks, build_design_trees, db_operations, excel_report.
 """
 
 from __future__ import annotations
@@ -34,6 +34,9 @@ from .org_blocks import (
     fetch_summarized,
     parse_org_ids_from_get,
     parse_org_ids_from_query_params,
+    parse_report_dre_company_ids_from_get,
+    parse_report_org_ids_from_get,
+    report_rules_get_query_error,
 )
 from .parallel import map_parallel_ordered
 from .transformation_designer import (
@@ -69,6 +72,9 @@ __all__ = [
     "normalize_partnership_detail",
     "parse_org_ids_from_get",
     "parse_org_ids_from_query_params",
+    "parse_report_dre_company_ids_from_get",
+    "parse_report_org_ids_from_get",
+    "report_rules_get_query_error",
     "parse_org_name_from_identity_payload",
     "resolve_dre_company_id_for_org_name",
     "summarize_designs_from_payload",

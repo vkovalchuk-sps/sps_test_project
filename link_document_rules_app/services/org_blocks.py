@@ -24,6 +24,64 @@ def dedupe_preserve_order(ids: List[str]) -> List[str]:
     return out
 
 
+def report_rules_get_query_error(get: Any) -> Optional[str]:
+    """
+    Звіт /api/design/trees/rules/report/: лише повторювані org_id та dre_company_id
+    (без org_ids / dre_company_ids і без кількох id через кому в одному значенні).
+    """
+    if (get.get("org_ids") or "").strip():
+        return (
+            "Параметр org_ids не підтримується; використовуйте кілька org_id=… "
+            "з окремим значенням у кожному."
+        )
+    if (get.get("dre_company_ids") or "").strip():
+        return (
+            "Параметр dre_company_ids не підтримується; використовуйте кілька "
+            "dre_company_id=… з окремим значенням у кожному."
+        )
+    for x in get.getlist("org_id"):
+        s = str(x).strip() if x is not None else ""
+        if s and "," in s:
+            return (
+                "У кожному org_id має бути одне значення без коми; використовуйте "
+                "кілька параметрів org_id=…"
+            )
+    for x in get.getlist("dre_company_id"):
+        s = str(x).strip() if x is not None else ""
+        if s and "," in s:
+            return (
+                "У кожному dre_company_id має бути одне значення без коми; використовуйте "
+                "кілька параметрів dre_company_id=…"
+            )
+    return None
+
+
+def parse_report_org_ids_from_get(get: Any) -> List[str]:
+    """Лише повторюваний org_id= (без org_ids); дедуплікація; інакше SPS_ORG_ID з .env."""
+    ids: List[str] = []
+    for x in get.getlist("org_id"):
+        if x and str(x).strip():
+            ids.append(str(x).strip())
+    ids = dedupe_preserve_order(ids)
+    if not ids:
+        default = (settings.SPS_ORG_ID or "").strip()
+        if default:
+            ids = [default]
+    return ids
+
+
+def parse_report_dre_company_ids_from_get(get: Any) -> List[str]:
+    """Лише повторюваний dre_company_id= (без dre_company_ids); порядок зберігається."""
+    out: List[str] = []
+    for x in get.getlist("dre_company_id"):
+        if x is None:
+            continue
+        s = str(x).strip()
+        if s:
+            out.append(s)
+    return out
+
+
 def parse_org_ids_from_query_params(query_params) -> List[str]:
     """
     DRF Request.query_params: кілька ?org_id=a&org_id=b або ?org_ids=a,b,c
